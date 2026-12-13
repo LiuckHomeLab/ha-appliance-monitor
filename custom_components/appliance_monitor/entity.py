@@ -20,7 +20,7 @@ class ApplianceEntity(Entity):
         self.coordinator = coordinator
         self._attr_unique_id = f"{coordinator.entry.entry_id}_{key}"
         self._attr_translation_key = key
-        self.suggested_object_id = f"{coordinator.slug}_{suffix}"
+        self._attr_suggested_object_id = f"{coordinator.slug}_{suffix}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, coordinator.entry.entry_id)},
             name=coordinator.name,
