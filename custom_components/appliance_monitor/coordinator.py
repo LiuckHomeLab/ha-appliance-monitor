@@ -23,6 +23,7 @@ from .const import (
     CONF_ENERGY_ENTITY,
     CONF_FINISH_DELAY,
     CONF_FINISH_ENTITY,
+    CONF_INFO_ENTITIES,
     CONF_MAINTENANCE_ALARM_VALUES,
     CONF_MAINTENANCE_ENTITIES,
     CONF_MAINTENANCE_THRESHOLD,
@@ -67,6 +68,7 @@ from .cycle import (
     EVENT_STARTED,
     CycleTracker,
     ProductAlarmTracker,
+    build_display_config,
     combine_signals,
     maintenance_alarm_state,
     parse_float,
@@ -145,15 +147,50 @@ class ApplianceCoordinator:
         return cfg
 
     @property
+    def info_entities(self) -> list[str]:
+        raw = self.cfg.get(CONF_INFO_ENTITIES) or []
+        if isinstance(raw, str):
+            raw = [raw]
+        return [e for e in raw if e]
+
+    @property
     def display_config(self) -> dict:
-        """Avanzamento e immagine per la card (anello percentuale)."""
-        cfg: dict = {}
-        if self._entity(CONF_PROGRESS_ENTITY):
-            cfg[CONF_PROGRESS_ENTITY] = self._entity(CONF_PROGRESS_ENTITY)
-        image = (self.cfg.get(CONF_IMAGE_URL) or "").strip()
-        if image:
-            cfg[CONF_IMAGE_URL] = image
+        """Dati di visualizzazione per la card.
+
+        Avanzamento/immagine, entita' informative (metriche e chip
+        sempre visibili, anche a riposo e con controllo remoto
+        disattivo) e chip prodotti/manutenzione con stato allarme
+        calcolato qui, cosi' la card resta semplice e le chip
+        funzionano anche con le notifiche spente.
+        """
+        cfg = build_display_config(self.cfg)
+        cfg["product_alarm_states"] = {
+            entity_id: product_alarm_state(
+                self._raw_state(entity_id),
+                entity_id.split(".")[0],
+                self._product_alarm_values(),
+            )
+            for entity_id in self.product_entities
+        }
+        cfg["maintenance_alarm_states"] = {
+            entity_id: maintenance_alarm_state(
+                self._raw_state(entity_id),
+                entity_id.split(".")[0],
+                float(
+                    self.cfg.get(
+                        CONF_MAINTENANCE_THRESHOLD,
+                        DEFAULT_MAINTENANCE_THRESHOLD,
+                    )
+                ),
+                self._maintenance_alarm_values(),
+            )
+            for entity_id in self.maintenance_entities
+        }
         return cfg
+
+    def _raw_state(self, entity_id: str) -> str | None:
+        state = self.hass.states.get(entity_id)
+        return state.state if state else None
 
     @property
     def product_entities(self) -> list[str]:
@@ -217,6 +254,7 @@ class ApplianceCoordinator:
                 CONF_ENERGY_ENTITY,
                 CONF_DOOR_ENTITY,
                 CONF_FINISH_ENTITY,
+    CONF_INFO_ENTITIES,
                 CONF_PROGRESS_ENTITY,
                 CONF_REMOTE_CONTROL_ENTITY,
             )
@@ -224,6 +262,9 @@ class ApplianceCoordinator:
         watched = [e for e in watched if e]
         watched += [e for e in self.product_entities if e not in watched]
         watched += [e for e in self.maintenance_entities if e not in watched]
+        # Le info alimentano metriche/chip della card: ascoltale per
+        # far aggiornare gli attributi del sensore stato.
+        watched += [e for e in self.info_entities if e not in watched]
         if watched:
             self._unsub.append(
                 async_track_state_change_event(

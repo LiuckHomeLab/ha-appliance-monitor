@@ -357,3 +357,38 @@ def maintenance_alarm_state(
         if token and _re.search(rf"\b{_re.escape(token)}\b", normalized):
             return True
     return False
+
+
+def _entity_list(raw) -> list[str]:
+    """Normalizza una lista libera di entita' da config (str o lista)."""
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, (list, tuple)):
+        return []
+    seen: list[str] = []
+    for entity_id in raw:
+        if entity_id and entity_id not in seen:
+            seen.append(entity_id)
+    return seen
+
+
+def build_display_config(cfg: dict) -> dict:
+    """Attributi di visualizzazione per la card, dalla configurazione.
+
+    Include avanzamento/immagine e le liste libere informative:
+    info_entities (metriche/chip sempre visibili), product_entities e
+    maintenance_entities (chip ok/allarme). Le liste sono sempre
+    presenti (anche vuote) cosi' la card non deve indovinare.
+    """
+    display: dict = {}
+    if cfg.get("progress_entity"):
+        display["progress_entity"] = cfg["progress_entity"]
+    image = (cfg.get("image_url") or "").strip()
+    if image:
+        display["image_url"] = image
+    display["info_entities"] = _entity_list(cfg.get("info_entities"))
+    display["product_entities"] = _entity_list(cfg.get("product_entities"))
+    display["maintenance_entities"] = _entity_list(
+        cfg.get("maintenance_entities")
+    )
+    return display

@@ -32,6 +32,7 @@ from .const import (
     CONF_POWER_END,
     CONF_POWER_ENTITY,
     CONF_IMAGE_URL,
+    CONF_INFO_ENTITIES,
     CONF_PAUSE_ENTITY,
     CONF_POWER_START,
     CONF_PROGRESS_ENTITY,
@@ -43,6 +44,7 @@ from .const import (
     CONF_STOP_ENTITY,
     CONF_TYPE,
     CONTROL_DOMAINS,
+    INFO_DOMAINS,
     DEFAULT_FINISH_DELAY_MINUTES,
     DEFAULT_MAINTENANCE_THRESHOLD,
     DEFAULT_MIN_CYCLE_MINUTES,
@@ -121,6 +123,12 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
             ),
             _optional(CONF_REMOTE_CONTROL_ENTITY, defaults): _entity(
                 "binary_sensor"
+            ),
+            # Entita' informative per la card: metriche (sensor/select/
+            # number) e chip (binary_sensor/switch), sempre visibili
+            # anche a riposo e con controllo remoto disattivo.
+            _optional(CONF_INFO_ENTITIES, defaults): _entity(
+                INFO_DOMAINS, multiple=True
             ),
             vol.Required(
                 CONF_POWER_START,

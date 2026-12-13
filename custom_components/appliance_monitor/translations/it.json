@@ -21,6 +21,7 @@
           "stop_entity": "Entità comando arresto (button/switch, opzionale)",
           "control_entities": "Entità di controllo / programmazione (lista libera, opzionale)",
           "remote_control_entity": "Sensore abilitazione controllo remoto (binary_sensor, opzionale, es. Smart Control Samsung, Remote Start LG, avvio remoto Home Connect)",
+          "info_entities": "Entità informative per la card (lista libera, opzionale: programma attivo, fase, durata prevista, previsioni, porta, connessione, alimentazione...)",
           "power_start_w": "Potenza di avvio ciclo (W)",
           "power_end_w": "Potenza di fine ciclo (W)",
           "finish_delay_minutes": "Minuti di conferma fine ciclo",
@@ -62,6 +63,7 @@
           "stop_entity": "Entità comando arresto (button/switch, opzionale)",
           "control_entities": "Entità di controllo / programmazione (lista libera, opzionale)",
           "remote_control_entity": "Sensore abilitazione controllo remoto (binary_sensor, opzionale, es. Smart Control Samsung, Remote Start LG, avvio remoto Home Connect)",
+          "info_entities": "Entità informative per la card (lista libera, opzionale: programma attivo, fase, durata prevista, previsioni, porta, connessione, alimentazione...)",
           "power_start_w": "Potenza di avvio ciclo (W)",
           "power_end_w": "Potenza di fine ciclo (W)",
           "finish_delay_minutes": "Minuti di conferma fine ciclo",
@@ -109,7 +111,7 @@
         "name": "Durata ultimo ciclo"
       },
       "cycle_energy": {
-        "name": "Energia ciclo in corso"
+        "name": "Energia ciclo"
       },
       "last_energy": {
         "name": "Energia ultimo ciclo"
@@ -125,7 +127,7 @@
     },
     "button": {
       "mark_emptied": {
-        "name": "Segna come svuotato"
+        "name": "Segna svuotato"
       }
     }
   }

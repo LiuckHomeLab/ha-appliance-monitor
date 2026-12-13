@@ -18,6 +18,7 @@ from cycle import (  # noqa: E402
     EVENT_STARTED,
     CycleTracker,
     ProductAlarmTracker,
+    build_display_config,
     combine_signals,
     maintenance_alarm_state,
     product_alarm_state,
@@ -202,6 +203,53 @@ def test_maintenance_alarm_text_and_binary():
     assert maintenance_alarm_state("off", "sensor") is False
     # Valori personalizzati sostituiscono i predefiniti.
     assert maintenance_alarm_state("due", "sensor", 0, ["xyz"]) is False
+
+
+def test_display_config_info_entities():
+    # info_entities negli attributi per la card, liste normalizzate.
+    cfg = {
+        "progress_entity": "sensor.lavastoviglie_avanzamento",
+        "image_url": "  ",
+        "info_entities": [
+            "sensor.cucina_lavastoviglie_programma_attivo",
+            "binary_sensor.cucina_lavastoviglie_porta",
+            "sensor.cucina_lavastoviglie_programma_attivo",
+            "",
+        ],
+        "product_entities": "sensor.cucina_lavastoviglie_sale",
+        "maintenance_entities": [
+            "sensor.cucina_lavastoviglie_promemoria_cura_lavastoviglie"
+        ],
+    }
+    display = build_display_config(cfg)
+    assert display["progress_entity"] == "sensor.lavastoviglie_avanzamento"
+    assert "image_url" not in display
+    assert display["info_entities"] == [
+        "sensor.cucina_lavastoviglie_programma_attivo",
+        "binary_sensor.cucina_lavastoviglie_porta",
+    ]
+    assert display["product_entities"] == ["sensor.cucina_lavastoviglie_sale"]
+    assert display["maintenance_entities"] == [
+        "sensor.cucina_lavastoviglie_promemoria_cura_lavastoviglie"
+    ]
+
+
+def test_display_config_empty_lists():
+    # Senza configurazione le liste ci sono comunque, vuote.
+    display = build_display_config({})
+    assert display["info_entities"] == []
+    assert display["product_entities"] == []
+    assert display["maintenance_entities"] == []
+
+
+def test_alarm_states_for_card_chips():
+    # Stati che alimentano le chip ok/allarme (notifiche a parte).
+    assert product_alarm_state("full", "sensor") is False
+    assert product_alarm_state("nearly_empty", "sensor") is True
+    assert product_alarm_state("on", "binary_sensor") is True
+    assert product_alarm_state("off", "binary_sensor") is False
+    assert maintenance_alarm_state("27", "sensor") is False
+    assert maintenance_alarm_state("0", "sensor") is True
 
 
 if __name__ == "__main__":

@@ -16,7 +16,8 @@ const TEXT = {
     pause:"Pausa",stop:"Arresto",confirmStop:"Confermi l'arresto del ciclo?",
     confirm:"Conferma arresto",cancel:"Annulla",programming:"Programmazione",
     unavailable:"non disponibile",remoteOff:"○ Controllo remoto disattivo",
-    remoteOn:"● Controllo remoto attivo"},
+    remoteOn:"● Controllo remoto attivo",ok:"OK",alarm:"da controllare",
+    on:"attivo",offState:"spento"},
   en:{off:"Idle",running:"Running",finished:"Finished, to empty",
     pillOff:"○ IDLE",pillRun:"● RUNNING",pillFin:"✓ FINISHED",
     completed:"COMPLETED",finish:"Estimated finish",energy:"Cycle energy",
@@ -25,7 +26,8 @@ const TEXT = {
     pause:"Pause",stop:"Stop",confirmStop:"Stop the cycle?",
     confirm:"Confirm stop",cancel:"Cancel",programming:"Programming",
     unavailable:"unavailable",remoteOff:"○ Remote control off",
-    remoteOn:"● Remote control on"},
+    remoteOn:"● Remote control on",ok:"OK",alarm:"check",
+    on:"on",offState:"off"},
 };
 const esc=(v)=>String(v??"").replace(/[&<>"']/g,
   (c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -160,6 +162,48 @@ class ApplianceMonitorCard extends HTMLElement {
   _metric(label,value){
     return value==null?"":`<div class="am-metric"><span>${label}</span><strong>${esc(value)}</strong></div>`;
   }
+  _friendly(id,attrs){
+    const st=this._hass.states[id];
+    let name=st?.attributes?.friendly_name||id;
+    const prefix=attrs.appliance_name;
+    if(prefix&&name.toLowerCase().startsWith(prefix.toLowerCase()))
+      name=name.slice(prefix.length).replace(/^[\s\-–:]+/,"")||name;
+    return name;
+  }
+  _firstExisting(id,alt){
+    if(id&&this._hass.states[id]) return id;
+    if(alt&&this._hass.states[alt]) return alt;
+    return id;
+  }
+  /* Entita' informative: sensor/select/number = metrica con unita',
+   * binary_sensor/switch = chip colorata. Sempre visibili. */
+  _infoMetric(id,attrs){
+    const st=this._hass.states[id];
+    const label=esc(this._friendly(id,attrs));
+    if(!st||st.state==="unavailable"||st.state==="unknown")
+      return this._metric(label,"—");
+    const unit=st.attributes?.unit_of_measurement;
+    const value=unit?`${st.state} ${unit}`:st.state;
+    return this._metric(label,value);
+  }
+  _infoChip(id,attrs,t){
+    const st=this._hass.states[id];
+    const label=esc(this._friendly(id,attrs));
+    if(!st||st.state==="unavailable"||st.state==="unknown")
+      return `<span class="am-chip">○ ${label}</span>`;
+    const on=st.state==="on";
+    return `<span class="am-chip ${on?"good":""}">${on?"●":"○"} ${label}: ${on?t.on:t.offState}</span>`;
+  }
+  /* Chip prodotti/manutenzione: stato allarme dagli attributi
+   * (calcolato dall'integrazione), anche con notifiche spente. */
+  _alarmChip(id,alarm,attrs,t){
+    const label=esc(this._friendly(id,attrs));
+    if(alarm===true)
+      return `<span class="am-chip bad">⚠ ${label}: ${t.alarm}</span>`;
+    if(alarm===false)
+      return `<span class="am-chip good">✓ ${label}: ${t.ok}</span>`;
+    return `<span class="am-chip">○ ${label}</span>`;
+  }
   _controlRow(id,t){
     const st=this._hass.states[id], domain=id.split(".")[0];
     const name=esc(st?.attributes?.friendly_name||id);
@@ -211,7 +255,10 @@ class ApplianceMonitorCard extends HTMLElement {
     const finishId=this._config.finish_entity||attrs.finish_entity;
     const finish=finishId&&this._hass.states[finishId]
       ?this._fmtFinish(this._hass.states[finishId].state):null;
-    const energyId=this._config.cycle_energy_entity||attrs.cycle_energy_entity;
+    const energyId=this._firstExisting(
+      this._config.cycle_energy_entity||attrs.cycle_energy_entity,
+      attrs.cycle_energy_entity?attrs.cycle_energy_entity.replace(
+        "_energia_ciclo","_energia_ciclo_in_corso"):null);
     const energy=energyId&&this._hass.states[energyId]
       ?this._hass.states[energyId].state:attrs.current_cycle_energy_kwh;
     const progressId=this._config.progress_entity||attrs.progress_entity;
@@ -235,6 +282,9 @@ class ApplianceMonitorCard extends HTMLElement {
       !running&&attrs.last_cycle_energy_kwh!=null?this._metric(t.lastEnergy,`${Number(attrs.last_cycle_energy_kwh).toFixed(2)} kWh`):"",
       dur!=null?this._metric(t.lastDuration,`${Math.round(dur/60)} min`):"",
       attrs.total_cycles!=null?this._metric(t.cycles,attrs.total_cycles):"",
+      ...(Array.isArray(attrs.info_entities)?attrs.info_entities:[])
+        .filter(id=>id&&!["binary_sensor","switch"].includes(id.split(".")[0]))
+        .map(id=>this._infoMetric(id,attrs)),
     ].join("");
     const remoteId=attrs.remote_control_entity;
     const remoteOff=!!remoteId&&this._hass.states[remoteId]?.state!=="on";
@@ -244,9 +294,19 @@ class ApplianceMonitorCard extends HTMLElement {
       ?attrs.control_entities.filter(Boolean):[];
     const act=(id,kind,label,sym,enabled,cls="")=>id
       ?`<button class="am-action ${cls}" id="am-${kind}" ${enabled?"":"disabled"}><span>${sym}</span>${label}</button>`:"";
+    const alarmIds=new Set([
+      ...(attrs.product_entities||[]),...(attrs.maintenance_entities||[])]);
     const chips=[
       remoteId?`<span class="am-chip ${remoteOff?"warn":"good"}">${remoteOff?t.remoteOff:t.remoteOn}</span>`:"",
       state==="finished"?`<span class="am-chip good">✓ ${t.finished}</span>`:"",
+      ...(Array.isArray(attrs.info_entities)?attrs.info_entities:[])
+        .filter(id=>id&&["binary_sensor","switch"].includes(id.split(".")[0])
+          &&!alarmIds.has(id))
+        .map(id=>this._infoChip(id,attrs,t)),
+      ...(attrs.product_entities||[]).map(id=>
+        this._alarmChip(id,attrs.product_alarm_states?.[id],attrs,t)),
+      ...(attrs.maintenance_entities||[]).map(id=>
+        this._alarmChip(id,attrs.maintenance_alarm_states?.[id],attrs,t)),
     ].join("");
     this.innerHTML=`
     <ha-card class="am-card"><style>
@@ -288,6 +348,7 @@ class ApplianceMonitorCard extends HTMLElement {
       .am-chip{font-size:10px;border-radius:99px;padding:7px 10px;background:var(--secondary-background-color);color:var(--secondary-text-color)}
       .am-chip.warn{background:rgba(230,155,45,.15);color:var(--warning-color,#a66a00)}
       .am-chip.good{background:rgba(60,170,110,.13);color:var(--success-color,#278653)}
+      .am-chip.bad{background:rgba(219,68,55,.14);color:var(--error-color,#c62828);font-weight:700}
       .am-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 18px 18px}
       .am-action{border:0;border-radius:14px;padding:11px 6px;background:var(--secondary-background-color);
         color:var(--primary-text-color);font:inherit;font-size:12px;font-weight:650;cursor:pointer}
@@ -354,7 +415,10 @@ class ApplianceMonitorCard extends HTMLElement {
     </details>`:""}
     </ha-card>`;
     const on=(sel,fn)=>{const el=this.querySelector(sel); if(el) el.addEventListener("click",fn);};
-    on("#am-emptied",()=>this._call("button","press",{entity_id:attrs.emptied_button_entity}));
+    on("#am-emptied",()=>this._call("button","press",{entity_id:this._firstExisting(
+      attrs.emptied_button_entity,
+      attrs.emptied_button_entity?attrs.emptied_button_entity.replace(
+        "_segna_svuotato","_segna_come_svuotato"):null)}));
     on("#am-start",()=>this._command(attrs.start_entity,"start"));
     on("#am-pause",()=>this._command(attrs.pause_entity,"pause"));
     on("#am-stop",()=>{this._confirmStop=true; this._render();});

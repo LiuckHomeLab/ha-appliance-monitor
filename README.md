@@ -62,6 +62,27 @@ In configurazione (anche da **Configura**) puoi indicare:
   `sensor.lavatrice_avanzamento_percentuale`, asciugatrice
   `sensor.asciugatrice_avanzamento_percentuale`, lavastoviglie
   `sensor.cucina_lavastoviglie_avanzamento_programma`;
+- **entità informative per la card** (lista libera opzionale,
+  `sensor`/`binary_sensor`/`switch`/`select`/`number`): la card le
+  mostra **sempre**, anche a riposo e con controllo remoto disattivo.
+  `sensor`/`select`/`number` diventano metriche con nome e unità
+  (programma attivo, fase programma, durata prevista, avvio tra,
+  previsione energia/acqua...), `binary_sensor`/`switch` diventano
+  chip colorate con stato leggibile (porta, connessione,
+  alimentazione...). In più, i sensori **mancanza prodotti** e
+  **manutenzione** configurati compaiono come chip ok/allarme
+  (verde ✓ / rosso ⚠) anche se le notifiche sono spente. Esempio
+  lavastoviglie Home Connect: info =
+  `sensor.cucina_lavastoviglie_programma_attivo`,
+  `sensor.cucina_lavastoviglie_fase_programma`,
+  `sensor.cucina_lavastoviglie_previsione_energia`,
+  `sensor.cucina_lavastoviglie_previsione_acqua`,
+  `binary_sensor.cucina_lavastoviglie_porta`,
+  `binary_sensor.cucina_lavastoviglie_connessione`,
+  `switch.cucina_lavastoviglie_alimentazione`; prodotti =
+  `sensor.cucina_lavastoviglie_sale`,
+  `sensor.cucina_lavastoviglie_brillantante`; manutenzione =
+  `sensor.cucina_lavastoviglie_promemoria_cura_lavastoviglie`;
 - **immagine elettrodomestico**: di default la card usa le
   **illustrazioni integrate** dettagliate, una per tipo (lavatrice,
   asciugatrice, lavastoviglie, forno, frigorifero, microonde,

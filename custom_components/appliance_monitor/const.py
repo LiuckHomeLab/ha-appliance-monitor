@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -33,8 +33,19 @@ CONF_PAUSE_ENTITY = "pause_entity"
 CONF_STOP_ENTITY = "stop_entity"
 CONF_CONTROL_ENTITIES = "control_entities"
 CONF_REMOTE_CONTROL_ENTITY = "remote_control_entity"
+CONF_INFO_ENTITIES = "info_entities"
 
 # Domini accettati nella lista libera di entita' di controllo/programmazione.
+# Domini accettati nella lista libera di entita' informative per la card:
+# sensor/select/number diventano metriche, binary_sensor/switch chip.
+INFO_DOMAINS = [
+    "sensor",
+    "binary_sensor",
+    "switch",
+    "select",
+    "number",
+]
+
 CONTROL_DOMAINS = [
     "select",
     "switch",
