@@ -1,1 +1,17 @@
-{"after_dependencies":["frontend","http"],"codeowners":["@LiuckHomeLab"],"config_flow":true,"documentation":"https://github.com/LiuckHomeLab/ha-appliance-monitor","domain":"appliance_monitor","integration_type":"device","iot_class":"local_push","issue_tracker":"https://github.com/LiuckHomeLab/ha-appliance-monitor/issues","name":"Appliance Monitor","version":"0.1.0"}
+{
+  "domain": "appliance_monitor",
+  "name": "Appliance Monitor",
+  "after_dependencies": [
+    "frontend",
+    "http"
+  ],
+  "codeowners": [
+    "@LiuckHomeLab"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/LiuckHomeLab/ha-appliance-monitor",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/LiuckHomeLab/ha-appliance-monitor/issues",
+  "version": "0.1.0"
+}
