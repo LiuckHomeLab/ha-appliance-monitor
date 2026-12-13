@@ -254,7 +254,6 @@ class ApplianceCoordinator:
                 CONF_ENERGY_ENTITY,
                 CONF_DOOR_ENTITY,
                 CONF_FINISH_ENTITY,
-    CONF_INFO_ENTITIES,
                 CONF_PROGRESS_ENTITY,
                 CONF_REMOTE_CONTROL_ENTITY,
             )
