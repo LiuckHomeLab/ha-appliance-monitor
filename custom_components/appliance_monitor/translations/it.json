@@ -1,0 +1,132 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Aggiungi elettrodomestico",
+        "description": "La potenza istantanea NON è necessaria: bastano il sensore 'in esecuzione' o lo stato testuale. Tutti i sensori sono opzionali, ma serve almeno una sorgente tra 'in esecuzione', stato testuale e potenza. Le entità di comando opzionali (avvio/pausa/arresto e lista libera di programmazione) abilitano il comando dalla card inclusa. Se il sensore opzionale di abilitazione controllo remoto è impostato e non attivo, la card mostra solo il monitoraggio, nascondendo comandi e programmazione. Le notifiche avvio/fine ciclo e mancanza prodotti usano il servizio notify indicato (vuoto = nessuna notifica, restano gli eventi appliance_monitor_* per le automazioni). Sensore avanzamento e immagine opzionali alimentano il cerchio con percentuale nella card.",
+        "data": {
+          "name": "Nome",
+          "appliance_type": "Tipo",
+          "running_entity": "Sensore 'in esecuzione' (binary_sensor, opzionale)",
+          "state_entity": "Sensore di stato testuale (opzionale)",
+          "energy_entity": "Sensore energia totale kWh (opzionale)",
+          "finish_entity": "Sensore fine stimata / tempo rimanente (opzionale)",
+          "progress_entity": "Sensore avanzamento percentuale 0-100 (opzionale, anello nella card)",
+          "image_url": "Immagine elettrodomestico personalizzata (opzionale, es. /local/lavatrice.png o URL; vuoto = illustrazione integrata)",
+          "door_entity": "Sensore porta (opzionale, reset automatico)",
+          "power_entity": "Sensore potenza istantanea W (opzionale, fallback)",
+          "running_values": "Valori di stato 'in funzione' (separati da virgola, vuoto = predefiniti)",
+          "start_entity": "Entità comando avvio (button/switch, opzionale)",
+          "pause_entity": "Entità comando pausa (button/switch, opzionale)",
+          "stop_entity": "Entità comando arresto (button/switch, opzionale)",
+          "control_entities": "Entità di controllo / programmazione (lista libera, opzionale)",
+          "remote_control_entity": "Sensore abilitazione controllo remoto (binary_sensor, opzionale, es. Smart Control Samsung, Remote Start LG, avvio remoto Home Connect)",
+          "power_start_w": "Potenza di avvio ciclo (W)",
+          "power_end_w": "Potenza di fine ciclo (W)",
+          "finish_delay_minutes": "Minuti di conferma fine ciclo",
+          "min_cycle_minutes": "Durata minima ciclo (minuti)",
+          "notify_start": "Notifica avvio ciclo",
+          "notify_finish": "Notifica fine ciclo",
+          "notify_service": "Servizio notify (es. notify.famiglia)",
+          "product_entities": "Sensori mancanza prodotti (lista libera, opzionale: detersivo, ammorbidente, sale, brillantante...)",
+          "product_alarm_values": "Valori di allarme prodotti per sensori testuali (separati da virgola, vuoto = predefiniti)",
+          "product_reminder_24h": "Promemoria prodotti/manutenzione ogni 24h se l'allarme persiste",
+          "maintenance_entities": "Sensori manutenzione / machine care (lista libera, opzionale: pulizia cestello, cura lavastoviglie...)",
+          "maintenance_threshold": "Soglia countdown manutenzione (cicli rimanenti, allarme a soglia o sotto)",
+          "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)"
+        }
+      }
+    },
+    "error": {
+      "no_source": "Scegli almeno una sorgente: sensore 'in esecuzione', stato testuale o potenza."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opzioni elettrodomestico",
+        "data": {
+          "name": "Nome",
+          "appliance_type": "Tipo",
+          "running_entity": "Sensore 'in esecuzione' (binary_sensor, opzionale)",
+          "state_entity": "Sensore di stato testuale (opzionale)",
+          "energy_entity": "Sensore energia totale kWh (opzionale)",
+          "finish_entity": "Sensore fine stimata / tempo rimanente (opzionale)",
+          "progress_entity": "Sensore avanzamento percentuale 0-100 (opzionale, anello nella card)",
+          "image_url": "Immagine elettrodomestico personalizzata (opzionale, es. /local/lavatrice.png o URL; vuoto = illustrazione integrata)",
+          "door_entity": "Sensore porta (opzionale, reset automatico)",
+          "power_entity": "Sensore potenza istantanea W (opzionale, fallback)",
+          "running_values": "Valori di stato 'in funzione' (separati da virgola, vuoto = predefiniti)",
+          "start_entity": "Entità comando avvio (button/switch, opzionale)",
+          "pause_entity": "Entità comando pausa (button/switch, opzionale)",
+          "stop_entity": "Entità comando arresto (button/switch, opzionale)",
+          "control_entities": "Entità di controllo / programmazione (lista libera, opzionale)",
+          "remote_control_entity": "Sensore abilitazione controllo remoto (binary_sensor, opzionale, es. Smart Control Samsung, Remote Start LG, avvio remoto Home Connect)",
+          "power_start_w": "Potenza di avvio ciclo (W)",
+          "power_end_w": "Potenza di fine ciclo (W)",
+          "finish_delay_minutes": "Minuti di conferma fine ciclo",
+          "min_cycle_minutes": "Durata minima ciclo (minuti)",
+          "notify_start": "Notifica avvio ciclo",
+          "notify_finish": "Notifica fine ciclo",
+          "notify_service": "Servizio notify (es. notify.famiglia)",
+          "product_entities": "Sensori mancanza prodotti (lista libera, opzionale: detersivo, ammorbidente, sale, brillantante...)",
+          "product_alarm_values": "Valori di allarme prodotti per sensori testuali (separati da virgola, vuoto = predefiniti)",
+          "product_reminder_24h": "Promemoria prodotti/manutenzione ogni 24h se l'allarme persiste",
+          "maintenance_entities": "Sensori manutenzione / machine care (lista libera, opzionale: pulizia cestello, cura lavastoviglie...)",
+          "maintenance_threshold": "Soglia countdown manutenzione (cicli rimanenti, allarme a soglia o sotto)",
+          "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "appliance_type": {
+      "options": {
+        "washer": "Lavatrice",
+        "dryer": "Asciugatrice",
+        "dishwasher": "Lavastoviglie",
+        "oven": "Forno",
+        "fridge": "Frigorifero",
+        "microwave": "Microonde",
+        "generic": "Generico"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "state": {
+        "name": "Stato",
+        "state": {
+          "off": "Spento",
+          "running": "In funzione",
+          "finished": "Finito, da svuotare"
+        }
+      },
+      "total_cycles": {
+        "name": "Cicli totali"
+      },
+      "last_duration": {
+        "name": "Durata ultimo ciclo"
+      },
+      "cycle_energy": {
+        "name": "Energia ciclo in corso"
+      },
+      "last_energy": {
+        "name": "Energia ultimo ciclo"
+      },
+      "estimated_finish": {
+        "name": "Fine stimata"
+      }
+    },
+    "binary_sensor": {
+      "running": {
+        "name": "In funzione"
+      }
+    },
+    "button": {
+      "mark_emptied": {
+        "name": "Segna come svuotato"
+      }
+    }
+  }
+}

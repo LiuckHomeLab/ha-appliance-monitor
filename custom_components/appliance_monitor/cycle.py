@@ -1,0 +1,359 @@
+"""Logica pura di rilevamento ciclo, testabile senza Home Assistant.
+
+La macchina a stati riceve un segnale booleano "in funzione" (o None se
+ignoto) derivato, in ordine di priorita', da:
+
+1. binary_sensor "in esecuzione" (il caso di Luca con SmartThings);
+2. sensore di stato testuale mappato sui valori configurati;
+3. potenza istantanea con isteresi (fallback per prese smart).
+
+La potenza NON e' richiesta: senza di essa i punti 1 e 2 bastano.
+L'energia totale e' opzionale e serve solo per i kWh per ciclo.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+STATE_OFF = "off"
+STATE_RUNNING = "running"
+STATE_FINISHED = "finished"
+
+EVENT_STARTED = "started"
+EVENT_FINISHED = "finished"
+
+_UNAVAILABLE = {"unavailable", "unknown", "none", ""}
+
+
+def signal_from_binary(state: str | None) -> bool | None:
+    """Segnale da un binary_sensor (on/off)."""
+    if state is None:
+        return None
+    value = state.strip().lower()
+    if value in _UNAVAILABLE:
+        return None
+    if value == "on":
+        return True
+    if value == "off":
+        return False
+    return None
+
+
+def signal_from_text(state: str | None, running_values: list[str]) -> bool | None:
+    """Segnale da un sensore di stato testuale.
+
+    True se lo stato contiene uno dei valori "in funzione" configurati,
+    False per qualsiasi altro stato valido (off, finished, idle, ...).
+    """
+    if state is None:
+        return None
+    value = state.strip().lower()
+    if value in _UNAVAILABLE:
+        return None
+    for token in running_values:
+        token = token.strip().lower()
+        if token and token in value:
+            return True
+    return False
+
+
+def signal_from_power(
+    power_w: float | None, start_w: float, end_w: float
+) -> bool | None:
+    """Segnale da potenza istantanea con isteresi (None nella banda morta)."""
+    if power_w is None:
+        return None
+    if power_w >= start_w:
+        return True
+    if power_w <= end_w:
+        return False
+    return None
+
+
+def combine_signals(*signals: bool | None) -> bool | None:
+    """Primo segnale noto in ordine di priorita'."""
+    for signal in signals:
+        if signal is not None:
+            return signal
+    return None
+
+
+def parse_float(state: str | None) -> float | None:
+    if state is None:
+        return None
+    try:
+        return float(state)
+    except (TypeError, ValueError):
+        return None
+
+
+@dataclass
+class CycleTracker:
+    """Macchina a stati off -> running -> finished -> off.
+
+    I tempi sono epoch in secondi (float) per restare indipendente da HA.
+    """
+
+    finish_delay_s: float = 120.0
+    min_cycle_s: float = 60.0
+
+    state: str = STATE_OFF
+    cycle_started_at: float | None = None
+    energy_at_start: float | None = None
+    pending_finish_since: float | None = None
+    last_cycle_duration_s: float | None = None
+    last_cycle_energy_kwh: float | None = None
+    last_finished_at: float | None = None
+    total_cycles: int = 0
+    _last_energy: float | None = field(default=None, repr=False)
+
+    # -- persistenza -----------------------------------------------------
+    def to_dict(self) -> dict:
+        return {
+            "state": self.state,
+            "cycle_started_at": self.cycle_started_at,
+            "energy_at_start": self.energy_at_start,
+            "last_cycle_duration_s": self.last_cycle_duration_s,
+            "last_cycle_energy_kwh": self.last_cycle_energy_kwh,
+            "last_finished_at": self.last_finished_at,
+            "total_cycles": self.total_cycles,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict | None, **kwargs) -> "CycleTracker":
+        tracker = cls(**kwargs)
+        if data:
+            tracker.state = data.get("state", STATE_OFF)
+            tracker.cycle_started_at = data.get("cycle_started_at")
+            tracker.energy_at_start = data.get("energy_at_start")
+            tracker.last_cycle_duration_s = data.get("last_cycle_duration_s")
+            tracker.last_cycle_energy_kwh = data.get("last_cycle_energy_kwh")
+            tracker.last_finished_at = data.get("last_finished_at")
+            tracker.total_cycles = int(data.get("total_cycles") or 0)
+        return tracker
+
+    # -- energia ---------------------------------------------------------
+    @property
+    def current_cycle_energy_kwh(self) -> float | None:
+        if self.energy_at_start is None or self._last_energy is None:
+            return None
+        return _energy_delta(self.energy_at_start, self._last_energy)
+
+    # -- transizioni -----------------------------------------------------
+    def update(
+        self,
+        signal: bool | None,
+        now: float,
+        energy_kwh: float | None = None,
+    ) -> list[str]:
+        """Aggiorna con un nuovo segnale; ritorna gli eventi generati."""
+        if energy_kwh is not None:
+            self._last_energy = energy_kwh
+        events: list[str] = []
+        if signal is True:
+            self.pending_finish_since = None
+            if self.state != STATE_RUNNING:
+                self.state = STATE_RUNNING
+                self.cycle_started_at = now
+                self.energy_at_start = energy_kwh
+                events.append(EVENT_STARTED)
+        elif signal is False and self.state == STATE_RUNNING:
+            if self.pending_finish_since is None:
+                self.pending_finish_since = now
+            events.extend(self._maybe_finish(now))
+        return events
+
+    def tick(self, now: float, energy_kwh: float | None = None) -> list[str]:
+        """Controllo periodico: conferma la fine ciclo dopo il debounce."""
+        if energy_kwh is not None:
+            self._last_energy = energy_kwh
+        if self.state == STATE_RUNNING and self.pending_finish_since is not None:
+            return self._maybe_finish(now)
+        return []
+
+    def _maybe_finish(self, now: float) -> list[str]:
+        if self.pending_finish_since is None:
+            return []
+        if now - self.pending_finish_since < self.finish_delay_s:
+            return []
+        finished_at = self.pending_finish_since
+        self.pending_finish_since = None
+        started = self.cycle_started_at
+        duration = finished_at - started if started is not None else None
+        self.cycle_started_at = None
+        if duration is not None and duration < self.min_cycle_s:
+            # Ciclo troppo breve: falso avvio, non conta e non notifica.
+            self.state = STATE_OFF
+            self.energy_at_start = None
+            return []
+        self.state = STATE_FINISHED
+        self.last_finished_at = finished_at
+        self.last_cycle_duration_s = duration
+        if self.energy_at_start is not None and self._last_energy is not None:
+            self.last_cycle_energy_kwh = _energy_delta(
+                self.energy_at_start, self._last_energy
+            )
+        self.energy_at_start = None
+        self.total_cycles += 1
+        return [EVENT_FINISHED]
+
+    def mark_emptied(self) -> bool:
+        """finished -> off (pulsante o apertura porta). True se cambiato."""
+        if self.state == STATE_FINISHED:
+            self.state = STATE_OFF
+            return True
+        return False
+
+
+def _energy_delta(start: float, current: float) -> float:
+    """Differenza kWh gestendo il reset del contatore (valore ripartito)."""
+    delta = current - start
+    if delta < 0:
+        delta = current
+    return round(max(delta, 0.0), 3)
+
+
+# -- mancanza prodotti ---------------------------------------------------
+# Sensori "aggiungi detersivo/ammorbidente", sale/brillantante ecc.:
+# binary_sensor on = allarme; sensor testuale con valore di allarme;
+# sensor numerico <= 0 = allarme. Notifica solo sulla transizione.
+
+import re as _re
+
+DEFAULT_PRODUCT_ALARM_VALUES = [
+    "on", "low", "empty", "refill", "add",
+    "aggiungi", "aggiungere", "basso", "bassa",
+    "vuoto", "vuota", "esaurito", "esaurita",
+    "mancante", "scarso", "scarsa",
+]
+
+
+def product_alarm_state(
+    state: str | None,
+    domain: str,
+    alarm_values: list[str] | None = None,
+) -> bool | None:
+    """True = prodotto da rabboccare, False = ok, None = ignoto."""
+    if state is None:
+        return None
+    value = state.strip().lower()
+    if value in _UNAVAILABLE:
+        return None
+    if domain == "binary_sensor":
+        if value == "on":
+            return True
+        if value == "off":
+            return False
+        return None
+    numeric = parse_float(value)
+    if numeric is not None:
+        return numeric <= 0
+    # Confronto per parola intera: "on" non deve scattare su "buono",
+    # e i separatori _/- diventano spazi ("aggiungi_detersivo").
+    normalized = _re.sub(r"[_\-]+", " ", value)
+    for token in alarm_values or DEFAULT_PRODUCT_ALARM_VALUES:
+        token = _re.sub(r"[_\-]+", " ", token.strip().lower())
+        if token and _re.search(rf"\b{_re.escape(token)}\b", normalized):
+            return True
+    return False
+
+
+@dataclass
+class ProductAlarmTracker:
+    """Anti-spam: notifica solo alla transizione verso l'allarme.
+
+    Lo stato iniziale (seed) non notifica, cosi' un allarme gia' presente
+    all'avvio di HA o alla configurazione non genera messaggi. Promemoria
+    opzionale dopo `reminder_s` se l'allarme persiste.
+    """
+
+    reminder_s: float = 24 * 3600.0
+    states: dict = field(default_factory=dict)  # entity_id -> bool
+    last_notified: dict = field(default_factory=dict)  # entity_id -> epoch
+
+    def update(
+        self, entity_id: str, alarm: bool | None, now: float, seed: bool = False
+    ) -> bool:
+        """Registra lo stato; True se va notificato ora."""
+        if alarm is None:
+            return False
+        previous = self.states.get(entity_id)
+        self.states[entity_id] = alarm
+        if not alarm:
+            self.last_notified.pop(entity_id, None)
+            return False
+        if seed:
+            # Niente notifica immediata; il promemoria 24h parte da qui.
+            self.last_notified.setdefault(entity_id, now)
+            return False
+        if previous is True:
+            return False
+        self.last_notified[entity_id] = now
+        return True
+
+    def reminders_due(self, now: float) -> list[str]:
+        """Entita' in allarme da almeno reminder_s dall'ultima notifica."""
+        due = [
+            entity_id
+            for entity_id, alarm in self.states.items()
+            if alarm
+            and entity_id in self.last_notified
+            and now - self.last_notified[entity_id] >= self.reminder_s
+        ]
+        for entity_id in due:
+            self.last_notified[entity_id] = now
+        return due
+
+    def to_dict(self) -> dict:
+        return {"states": self.states, "last_notified": self.last_notified}
+
+    @classmethod
+    def from_dict(cls, data: dict | None, **kwargs) -> "ProductAlarmTracker":
+        tracker = cls(**kwargs)
+        if data:
+            tracker.states = dict(data.get("states") or {})
+            tracker.last_notified = {
+                k: float(v) for k, v in (data.get("last_notified") or {}).items()
+            }
+        return tracker
+
+
+# -- manutenzione / machine care -----------------------------------------
+# Pulizia cestello, machine care lavastoviglie ecc.: binary_sensor on,
+# sensore testuale (due/required/necessaria...), oppure countdown
+# numerico (cicli rimanenti) in allarme quando <= soglia.
+
+DEFAULT_MAINTENANCE_ALARM_VALUES = [
+    "on", "due", "required", "necessaria", "necessario",
+    "reminder", "promemoria", "overdue", "scaduta", "scaduto",
+    "clean", "pulizia", "care", "manutenzione",
+]
+
+
+def maintenance_alarm_state(
+    state: str | None,
+    domain: str,
+    threshold: float = 0.0,
+    alarm_values: list[str] | None = None,
+) -> bool | None:
+    """True = manutenzione dovuta, False = ok, None = ignoto."""
+    if state is None:
+        return None
+    value = state.strip().lower()
+    if value in _UNAVAILABLE:
+        return None
+    if domain == "binary_sensor":
+        if value == "on":
+            return True
+        if value == "off":
+            return False
+        return None
+    numeric = parse_float(value)
+    if numeric is not None:
+        return numeric <= threshold
+    normalized = _re.sub(r"[_\-]+", " ", value)
+    for token in alarm_values or DEFAULT_MAINTENANCE_ALARM_VALUES:
+        token = _re.sub(r"[_\-]+", " ", token.strip().lower())
+        if token and _re.search(rf"\b{_re.escape(token)}\b", normalized):
+            return True
+    return False

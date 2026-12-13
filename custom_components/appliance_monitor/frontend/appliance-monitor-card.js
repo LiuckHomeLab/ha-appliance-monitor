@@ -1,0 +1,410 @@
+/* Appliance Monitor card - custom:appliance-monitor-card
+ * Layout: illustrazione grande a sinistra, anello percentuale separato
+ * a destra, pill stato, metriche, chip, azioni, programmazione.
+ * Config: entity (sensor stato), title/finish_entity/
+ * cycle_energy_entity/progress_entity/image_url opzionali.
+ * Comandi/programmazione/progress/image dagli attributi del sensore. */
+const ICONS = { washer:"mdi:washing-machine", dryer:"mdi:tumble-dryer",
+  dishwasher:"mdi:dishwasher", oven:"mdi:stove", fridge:"mdi:fridge",
+  microwave:"mdi:microwave", generic:"mdi:power-plug" };
+const TEXT = {
+  it:{off:"In attesa",running:"In funzione",finished:"Finito, da svuotare",
+    pillOff:"○ IN ATTESA",pillRun:"● IN FUNZIONE",pillFin:"✓ TERMINATO",
+    completed:"COMPLETATO",finish:"Fine stimata",energy:"Energia ciclo",
+    lastEnergy:"Energia ultimo ciclo",lastDuration:"Durata ultimo ciclo",
+    cycles:"Cicli totali",emptied:"Segna svuotato",start:"Avvio",
+    pause:"Pausa",stop:"Arresto",confirmStop:"Confermi l'arresto del ciclo?",
+    confirm:"Conferma arresto",cancel:"Annulla",programming:"Programmazione",
+    unavailable:"non disponibile",remoteOff:"○ Controllo remoto disattivo",
+    remoteOn:"● Controllo remoto attivo"},
+  en:{off:"Idle",running:"Running",finished:"Finished, to empty",
+    pillOff:"○ IDLE",pillRun:"● RUNNING",pillFin:"✓ FINISHED",
+    completed:"COMPLETED",finish:"Estimated finish",energy:"Cycle energy",
+    lastEnergy:"Last cycle energy",lastDuration:"Last cycle duration",
+    cycles:"Total cycles",emptied:"Mark emptied",start:"Start",
+    pause:"Pause",stop:"Stop",confirmStop:"Stop the cycle?",
+    confirm:"Confirm stop",cancel:"Cancel",programming:"Programming",
+    unavailable:"unavailable",remoteOff:"○ Remote control off",
+    remoteOn:"● Remote control on"},
+};
+const esc=(v)=>String(v??"").replace(/[&<>"']/g,
+  (c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* Illustrazioni dettagliate integrate, stesso stile per tutti i tipi:
+ * gradiente corpo, vetro scuro, dettagli interni, animazioni in running. */
+function illustration(type, running, uid){
+  const cab=`<defs><linearGradient id="cab${uid}" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fbfdff"/><stop offset="1" stop-color="#cbd5e1"/></linearGradient>
+    <radialGradient id="glass${uid}"><stop offset="0" stop-color="#253b52"/>
+    <stop offset=".72" stop-color="#142536"/><stop offset="1" stop-color="#8295a8"/></radialGradient></defs>`;
+  if(type==="washer"||type==="dryer"){
+    const washer=type==="washer";
+    const fill=washer?"#4b7895":"#b87943", light=washer?"#a9d4e8":"#f5c58a";
+    return `<svg viewBox="0 0 200 220" role="img" aria-label="${washer?"Lavatrice":"Asciugatrice"}">${cab}
+      <rect x="35" y="8" width="130" height="202" rx="15" fill="url(#cab${uid})" stroke="#94a3b8" stroke-width="2"/>
+      <rect x="46" y="20" width="108" height="34" rx="7" fill="#e2e8f0" stroke="#a8b4c2"/>
+      <rect x="53" y="27" width="42" height="19" rx="4" fill="#34495e"/>
+      <text x="74" y="40" text-anchor="middle" font-size="8" fill="#b9f3df">${running?(washer?"WASH":"DRY"):"READY"}</text>
+      <circle cx="132" cy="37" r="10" fill="#f8fafc" stroke="#8795a5" stroke-width="2"/>
+      <path d="M132 30v7l5 3" stroke="#64748b" stroke-width="1.5" fill="none"/>
+      <circle cx="100" cy="125" r="57" fill="#e2e8f0" stroke="#9aa8b8" stroke-width="3"/>
+      <circle cx="100" cy="125" r="48" fill="url(#glass${uid})" stroke="#64748b" stroke-width="4"/>
+      <g class="${running?"am-drum":""}"><path d="M65 113c15-20 40-19 55-4 12 12 8 30-4 39-17 13-41 7-49-8-5-9-6-18-2-27z" fill="${fill}" opacity=".72"/>
+      <path d="M77 91c10 8 16 19 14 31-2 13-12 19-20 22M111 82c-4 13-1 24 9 33 9 10 10 21 5 31" fill="none" stroke="${light}" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+      <circle cx="100" cy="125" r="8" fill="${light}" opacity=".55"/></g>
+      ${washer&&running?`<g fill="#cfeaf7" opacity=".9"><circle cx="76" cy="96" r="4"/><circle cx="122" cy="90" r="3"/><circle cx="132" cy="150" r="4"/></g>`:""}
+      ${!washer&&running?`<g class="am-heat" fill="none" stroke="#f0a35e" stroke-width="3" stroke-linecap="round"><path d="M78 158q6-8 0-16M100 162q6-8 0-16M122 158q6-8 0-16"/></g>`:""}
+      <path d="M49 184h102" stroke="#aab6c4" stroke-width="2"/>
+      <circle cx="55" cy="195" r="3" fill="#94a3b8"/><circle cx="145" cy="195" r="3" fill="#94a3b8"/></svg>`;
+  }
+  if(type==="dishwasher"){
+    return `<svg viewBox="0 0 200 220" role="img" aria-label="Lavastoviglie">${cab}
+      <rect x="35" y="8" width="130" height="202" rx="15" fill="url(#cab${uid})" stroke="#94a3b8" stroke-width="2"/>
+      <rect x="46" y="20" width="108" height="34" rx="7" fill="#334155"/>
+      <rect x="53" y="27" width="42" height="19" rx="4" fill="#1e293b"/>
+      <text x="74" y="40" text-anchor="middle" font-size="8" fill="#9ddbd0">${running?"AUTO":"READY"}</text>
+      <circle cx="112" cy="37" r="4" fill="#d9e4ed"/><circle cx="126" cy="37" r="4" fill="#d9e4ed"/>
+      <circle cx="143" cy="37" r="4" fill="${running?"#4ade80":"#64748b"}"/>
+      <rect x="52" y="64" width="96" height="9" rx="4.5" fill="#94a3b8"/>
+      <path d="M60 73v6M140 73v6" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/>
+      <rect x="46" y="86" width="108" height="92" rx="8" fill="none" stroke="#a8b4c2" stroke-width="2"/>
+      <path d="M46 104h108" stroke="#c3cedb" stroke-width="2"/>
+      ${running?`<g class="am-water" fill="none" stroke="#62c5d5" stroke-width="2.5" stroke-linecap="round" opacity=".8">
+        <path d="M58 140q7-6 14 0t14 0t14 0t14 0t14 0"/>
+        <path d="M64 156q7-6 14 0t14 0t14 0t14 0" opacity=".65"/></g>
+      <g class="am-sparkle" fill="#4f9b91"><path d="M136 116l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5z"/>
+        <circle cx="62" cy="120" r="2.5"/></g>`:""}
+      <path d="M49 184h102" stroke="#aab6c4" stroke-width="2"/>
+      <circle cx="55" cy="195" r="3" fill="#94a3b8"/><circle cx="145" cy="195" r="3" fill="#94a3b8"/></svg>`;
+  }
+  if(type==="oven"){
+    return `<svg viewBox="0 0 200 220" role="img" aria-label="Forno">${cab}
+      <rect x="30" y="14" width="140" height="192" rx="14" fill="url(#cab${uid})" stroke="#94a3b8" stroke-width="2"/>
+      <rect x="42" y="26" width="116" height="36" rx="7" fill="#334155"/>
+      <rect x="84" y="36" width="32" height="15" rx="3" fill="#1e293b"/>
+      <text x="100" y="47" text-anchor="middle" font-size="9" fill="#fbbf24">${running?"180°":"--°"}</text>
+      ${[56,72,128,144].map(x=>`<circle cx="${x}" cy="44" r="7" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/><path d="M${x} 44v-5" stroke="#64748b" stroke-width="2"/>`).join("")}
+      <rect x="46" y="74" width="108" height="8" rx="4" fill="#94a3b8"/>
+      <rect x="44" y="90" width="112" height="92" rx="8" fill="url(#glass${uid})" stroke="#64748b" stroke-width="3"/>
+      <g stroke="#aebdca" stroke-width="2"><path d="M52 122h96M52 148h96"/></g>
+      <ellipse cx="100" cy="142" rx="30" ry="10" fill="#8a5a33"/><ellipse cx="100" cy="138" rx="26" ry="8" fill="#c47b42"/>
+      ${running?`<g class="am-heat" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"><path d="M72 112q6-8 0-16M100 112q6-8 0-16M128 112q6-8 0-16"/></g>
+      <rect x="52" y="96" width="96" height="5" rx="2.5" fill="#f97316" opacity=".85"/>`:""}
+      <path d="M46 192h108" stroke="#aab6c4" stroke-width="2"/></svg>`;
+  }
+  if(type==="fridge"){
+    return `<svg viewBox="0 0 200 220" role="img" aria-label="Frigorifero">${cab}
+      <rect x="48" y="8" width="104" height="202" rx="14" fill="url(#cab${uid})" stroke="#94a3b8" stroke-width="2"/>
+      <path d="M100 10v198M50 84h100" stroke="#a8b4c2" stroke-width="2"/>
+      <rect x="86" y="34" width="6" height="34" rx="3" fill="#94a3b8"/>
+      <rect x="108" y="34" width="6" height="34" rx="3" fill="#94a3b8"/>
+      <rect x="86" y="96" width="6" height="44" rx="3" fill="#94a3b8"/>
+      <rect x="108" y="96" width="6" height="44" rx="3" fill="#94a3b8"/>
+      <rect x="60" y="22" width="26" height="16" rx="3" fill="#334155"/>
+      <text x="73" y="34" text-anchor="middle" font-size="9" fill="#7dd3fc">4°</text>
+      <g class="${running?"am-sparkle":""}" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round">
+      <path d="M128 150v28M116 157l24 14M140 157l-24 14"/></g>
+      <g fill="#bae6fd" opacity=".8"><rect x="58" y="150" width="16" height="24" rx="3"/><rect x="60" y="144" width="12" height="7" rx="2"/></g>
+      <path d="M56 198h88" stroke="#aab6c4" stroke-width="2"/></svg>`;
+  }
+  if(type==="microwave"){
+    return `<svg viewBox="0 0 220 220" role="img" aria-label="Microonde">${cab}
+      <rect x="18" y="48" width="184" height="124" rx="14" fill="url(#cab${uid})" stroke="#94a3b8" stroke-width="2"/>
+      <rect x="30" y="62" width="118" height="96" rx="8" fill="url(#glass${uid})" stroke="#64748b" stroke-width="3"/>
+      <g stroke="#475569" stroke-width="1" opacity=".6">${[44,58,72,86,100,114,128].map(x=>`<path d="M${x} 64v92"/>`).join("")}</g>
+      <ellipse cx="89" cy="140" rx="34" ry="7" fill="#cbd5e1"/>
+      <path d="M66 138a23 16 0 0 1 46 0z" fill="#e8a04c"/>
+      ${running?`<g class="am-heat" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"><path d="M74 108q6-8 0-16M92 108q6-8 0-16M110 108q6-8 0-16"/></g>`:""}
+      <rect x="158" y="62" width="34" height="20" rx="4" fill="#334155"/>
+      <text x="175" y="76" text-anchor="middle" font-size="10" fill="#7dd3fc">${running?"2:30":"0:00"}</text>
+      <g fill="#e2e8f0" stroke="#a8b4c2">${[92,106,120].map(y=>[162,175,188].map(x=>`<circle cx="${x}" cy="${y}" r="5"/>`).join("")).join("")}</g>
+      <circle cx="175" cy="146" r="11" fill="#f8fafc" stroke="#8795a5" stroke-width="2"/>
+      <path d="M175 146v-7" stroke="#64748b" stroke-width="2"/>
+      <path d="M40 182h140" stroke="#aab6c4" stroke-width="3" stroke-linecap="round"/></svg>`;
+  }
+  return `<svg viewBox="0 0 200 220" role="img" aria-label="Elettrodomestico">${cab}
+    <path d="M100 150v34q0 22-24 22" fill="none" stroke="#64748b" stroke-width="7" stroke-linecap="round"/>
+    <rect x="62" y="74" width="76" height="78" rx="18" fill="url(#cab${uid})" stroke="#94a3b8" stroke-width="2"/>
+    <path d="M82 74V38M118 74V38" stroke="#94a3b8" stroke-width="9" stroke-linecap="round"/>
+    <path class="${running?"am-sparkle":""}" d="M104 88l-20 30h14l-6 24 24-34h-15z" fill="#f59e0b" stroke="#d97706" stroke-width="2" stroke-linejoin="round"/></svg>`;
+}
+
+
+class ApplianceMonitorCard extends HTMLElement {
+  setConfig(config){
+    if(!config.entity) throw new Error("entity obbligatoria / required");
+    this._config=config; this._expanded=false; this._confirmStop=false;
+    this._uid=Math.random().toString(36).slice(2,8);
+  }
+  set hass(hass){ this._hass=hass; this._render(); }
+  getCardSize(){ return this._expanded?8:5; }
+  static getConfigElement(){ return document.createElement("appliance-monitor-card-editor"); }
+  static getStubConfig(hass){
+    const entity=Object.keys(hass.states).find(e=>e.startsWith("sensor.")&&
+      e.endsWith("_stato")&&hass.states[e].attributes.appliance_type);
+    return {entity:entity||""};
+  }
+  _fmtFinish(v){
+    if(!v) return null;
+    const d=new Date(v);
+    return isNaN(d)?v:d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+  }
+  _call(d,s,data){ this._hass.callService(d,s,data); }
+  _command(id,kind){
+    if(!id) return;
+    const d=id.split(".")[0];
+    if(d==="button") this._call("button","press",{entity_id:id});
+    else if(d==="switch"||d==="input_boolean")
+      this._call(d,kind==="start"?"turn_on":kind==="stop"?"turn_off":"toggle",{entity_id:id});
+  }
+  _metric(label,value){
+    return value==null?"":`<div class="am-metric"><span>${label}</span><strong>${esc(value)}</strong></div>`;
+  }
+  _controlRow(id,t){
+    const st=this._hass.states[id], domain=id.split(".")[0];
+    const name=esc(st?.attributes?.friendly_name||id);
+    if(!st||st.state==="unavailable"||(st.state==="unknown"&&domain!=="button"))
+      return `<div class="am-field"><span>${name}</span><span class="am-unavail">${t.unavailable}</span></div>`;
+    let c="";
+    if(domain==="select"||domain==="input_select"){
+      c=`<select data-ctl="${esc(id)}">${(st.attributes.options||[]).map(o=>
+        `<option value="${esc(o)}" ${o===st.state?"selected":""}>${esc(o)}</option>`).join("")}</select>`;
+    }else if(domain==="switch"||domain==="input_boolean"){
+      c=`<button class="am-toggle ${st.state==="on"?"active":""}" data-ctl="${esc(id)}">
+        <span>${name}</span><b>${st.state==="on"?"ON":"OFF"}</b></button>`;
+      return `<div class="am-field wide">${c}</div>`;
+    }else if(domain==="number"||domain==="input_number"){
+      const a=st.attributes, unit=a.unit_of_measurement?` ${esc(a.unit_of_measurement)}`:"";
+      c=`<span class="am-num"><input type="range" data-ctl="${esc(id)}" min="${a.min??0}"
+        max="${a.max??100}" step="${a.step??1}" value="${esc(st.state)}">
+        <input type="number" data-ctl="${esc(id)}" min="${a.min??0}" max="${a.max??100}"
+        step="${a.step??1}" value="${esc(st.state)}">${unit}</span>`;
+    }else if(domain==="button"){
+      return `<div class="am-field wide"><button class="am-toggle" data-ctl="${esc(id)}"><span>${name}</span><b>▶</b></button></div>`;
+    }else c=`<span>${esc(st.state)}</span>`;
+    return `<div class="am-field"><span>${name}</span>${c}</div>`;
+  }
+  _bindControls(){
+    this.querySelectorAll("[data-ctl]").forEach(el=>{
+      const id=el.dataset.ctl, d=id.split(".")[0];
+      if(d==="button") el.addEventListener("click",()=>this._call("button","press",{entity_id:id}));
+      else if(d==="select"||d==="input_select")
+        el.addEventListener("change",()=>this._call(d,"select_option",{entity_id:id,option:el.value}));
+      else if(d==="switch"||d==="input_boolean")
+        el.addEventListener("click",()=>this._call(d,
+          this._hass.states[id]?.state==="on"?"turn_off":"turn_on",{entity_id:id}));
+      else if(d==="number"||d==="input_number")
+        el.addEventListener("change",()=>{const v=Number(el.value);
+          if(!isNaN(v)) this._call(d,"set_value",{entity_id:id,value:v});});
+    });
+  }
+  _render(){
+    if(!this._hass||!this._config) return;
+    const st=this._hass.states[this._config.entity];
+    const lang=(this._hass.language||"en").startsWith("it")?"it":"en";
+    const t=TEXT[lang];
+    if(!st){ this.innerHTML=`<ha-card><div style="padding:16px">Entità non trovata: ${esc(this._config.entity)}</div></ha-card>`; return; }
+    const attrs=st.attributes||{}, state=st.state, running=state==="running";
+    const type=ICONS[attrs.appliance_type]?attrs.appliance_type:"generic";
+    const title=this._config.title||attrs.appliance_name||attrs.friendly_name||this._config.entity;
+    const pill=running?t.pillRun:state==="finished"?t.pillFin:t.pillOff;
+    const finishId=this._config.finish_entity||attrs.finish_entity;
+    const finish=finishId&&this._hass.states[finishId]
+      ?this._fmtFinish(this._hass.states[finishId].state):null;
+    const energyId=this._config.cycle_energy_entity||attrs.cycle_energy_entity;
+    const energy=energyId&&this._hass.states[energyId]
+      ?this._hass.states[energyId].state:attrs.current_cycle_energy_kwh;
+    const progressId=this._config.progress_entity||attrs.progress_entity;
+    const raw=progressId&&this._hass.states[progressId]
+      ?Number(this._hass.states[progressId].state):NaN;
+    const hasProgress=!isNaN(raw);
+    const pct=state==="finished"?100:running&&hasProgress
+      ?Math.min(100,Math.max(0,raw)):0;
+    const pctText=running&&!hasProgress?"—":`${Math.round(pct)}%`;
+    const CIRC=2*Math.PI*48, offset=CIRC*(1-pct/100);
+    const imageUrl=this._config.image_url||attrs.image_url;
+    const machine=imageUrl
+      ?`<img class="am-machine-img" src="${esc(imageUrl)}" alt=""
+          onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+        <div style="display:none">${illustration(type,running,this._uid)}</div>`
+      :illustration(type,running,this._uid);
+    const dur=attrs.last_cycle_duration_s;
+    const metrics=[
+      running&&finish?this._metric(t.finish,finish):"",
+      running&&energy!=null&&!isNaN(energy)?this._metric(t.energy,`${Number(energy).toFixed(2)} kWh`):"",
+      !running&&attrs.last_cycle_energy_kwh!=null?this._metric(t.lastEnergy,`${Number(attrs.last_cycle_energy_kwh).toFixed(2)} kWh`):"",
+      dur!=null?this._metric(t.lastDuration,`${Math.round(dur/60)} min`):"",
+      attrs.total_cycles!=null?this._metric(t.cycles,attrs.total_cycles):"",
+    ].join("");
+    const remoteId=attrs.remote_control_entity;
+    const remoteOff=!!remoteId&&this._hass.states[remoteId]?.state!=="on";
+    if(remoteOff) this._confirmStop=false;
+    const hasCommands=!remoteOff&&!!(attrs.start_entity||attrs.pause_entity||attrs.stop_entity);
+    const controls=!remoteOff&&Array.isArray(attrs.control_entities)
+      ?attrs.control_entities.filter(Boolean):[];
+    const act=(id,kind,label,sym,enabled,cls="")=>id
+      ?`<button class="am-action ${cls}" id="am-${kind}" ${enabled?"":"disabled"}><span>${sym}</span>${label}</button>`:"";
+    const chips=[
+      remoteId?`<span class="am-chip ${remoteOff?"warn":"good"}">${remoteOff?t.remoteOff:t.remoteOn}</span>`:"",
+      state==="finished"?`<span class="am-chip good">✓ ${t.finished}</span>`:"",
+    ].join("");
+    this.innerHTML=`
+    <ha-card class="am-card"><style>
+      .am-card{overflow:hidden;border-radius:24px;background:var(--ha-card-background,var(--card-background-color));
+        border:1px solid var(--divider-color);box-shadow:var(--ha-card-box-shadow,none);
+        color:var(--primary-text-color);font-family:var(--primary-font-family,Arial,sans-serif)}
+      .am-card *{box-sizing:border-box}
+      .am-hero{padding:20px;background:linear-gradient(145deg,var(--secondary-background-color),var(--ha-card-background,var(--card-background-color)))}
+      .am-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+      .am-title{font-size:19px;font-weight:750;letter-spacing:-.3px}
+      .am-status{font-size:12px;color:var(--secondary-text-color);margin-top:4px}
+      .am-pill{font-size:10px;font-weight:750;letter-spacing:.3px;padding:7px 10px;border-radius:99px;
+        background:var(--secondary-background-color);color:var(--secondary-text-color);white-space:nowrap}
+      .am-main{display:grid;grid-template-columns:1fr 116px;align-items:center;gap:8px;margin-top:15px}
+      .am-machine{width:100%;max-width:190px;justify-self:center}
+      .am-machine svg,.am-machine-img{width:100%;height:auto;display:block}
+      .am-drum{transform-origin:100px 125px;animation:am-spin 3.1s linear infinite}
+      @keyframes am-spin{to{transform:rotate(360deg)}}
+      .am-water{animation:am-water 1.8s ease-in-out infinite}
+      @keyframes am-water{0%,100%{transform:translateY(0);opacity:.45}50%{transform:translateY(-3px);opacity:1}}
+      .am-sparkle{animation:am-spark 1.4s ease-in-out infinite alternate}
+      @keyframes am-spark{from{opacity:.25}to{opacity:1}}
+      .am-heat{animation:am-heat 1.6s ease-in-out infinite}
+      @keyframes am-heat{0%,100%{opacity:.35}50%{opacity:1}}
+      .am-ring{width:110px;height:110px;position:relative;display:grid;place-items:center;justify-self:center}
+      .am-ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+      .am-ring circle{fill:none;stroke:var(--divider-color);stroke-width:7}
+      .am-ring .value{stroke:${state==="finished"?"var(--success-color,#4caf50)":"var(--accent-color,var(--primary-color))"};
+        stroke-linecap:round;stroke-dasharray:${CIRC.toFixed(2)};stroke-dashoffset:${offset.toFixed(2)};
+        transition:stroke-dashoffset .6s ease}
+      .am-pct{font-size:25px;font-weight:750;font-variant-numeric:tabular-nums;text-align:center}
+      .am-pct small{display:block;font-size:9px;color:var(--secondary-text-color);font-weight:600;
+        margin-top:1px;letter-spacing:.4px}
+      .am-details{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
+      .am-metric{background:var(--secondary-background-color);border-radius:14px;padding:10px 12px;min-width:0}
+      .am-metric span{display:block;color:var(--secondary-text-color);font-size:10px}
+      .am-metric strong{display:block;font-size:13px;margin-top:4px;overflow-wrap:anywhere}
+      .am-chips{display:flex;flex-wrap:wrap;gap:7px;padding:0 18px 15px}
+      .am-chip{font-size:10px;border-radius:99px;padding:7px 10px;background:var(--secondary-background-color);color:var(--secondary-text-color)}
+      .am-chip.warn{background:rgba(230,155,45,.15);color:var(--warning-color,#a66a00)}
+      .am-chip.good{background:rgba(60,170,110,.13);color:var(--success-color,#278653)}
+      .am-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 18px 18px}
+      .am-action{border:0;border-radius:14px;padding:11px 6px;background:var(--secondary-background-color);
+        color:var(--primary-text-color);font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+      .am-action span{display:block;font-size:19px;margin-bottom:4px}
+      .am-action.primary{background:var(--primary-color);color:var(--text-primary-color,#fff)}
+      .am-action.stop{color:var(--error-color)}
+      .am-action:disabled{opacity:.4;cursor:default}
+      .am-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 18px 18px}
+      .am-confirm button{border:0;border-radius:14px;padding:10px 14px;font:inherit;font-weight:650;cursor:pointer;
+        background:var(--secondary-background-color);color:var(--primary-text-color)}
+      .am-confirm .danger{background:var(--error-color,#db4437);color:#fff}
+      .am-emptied{grid-column:1/-1}
+      details{border-top:1px solid var(--divider-color)}
+      summary{list-style:none;cursor:pointer;padding:15px 18px;font-size:13px;font-weight:700;
+        display:flex;justify-content:space-between}
+      summary::-webkit-details-marker{display:none}
+      .am-settings{padding:0 18px 18px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      .am-field{display:flex;flex-direction:column;gap:6px;font-size:10px;
+        color:var(--secondary-text-color);min-width:0}
+      .am-field.wide{grid-column:1/-1}
+      .am-field select,.am-field input[type=number]{width:100%;min-width:0;border:1px solid var(--divider-color);
+        border-radius:11px;padding:10px;background:var(--secondary-background-color);
+        color:var(--primary-text-color);font:inherit;font-size:12px}
+      .am-toggle{display:flex;width:100%;justify-content:space-between;align-items:center;
+        border:1px solid var(--divider-color);border-radius:12px;padding:10px;
+        background:var(--secondary-background-color);color:var(--primary-text-color);
+        font:inherit;font-size:12px;cursor:pointer}
+      .am-toggle b{font-size:10px;color:var(--secondary-text-color)}
+      .am-toggle.active b{color:var(--success-color,#278653)}
+      .am-num{display:flex;align-items:center;gap:8px}
+      .am-num input[type=range]{flex:1;accent-color:var(--primary-color)}
+      .am-num input[type=number]{width:72px}
+      .am-unavail{color:var(--disabled-text-color,#9e9e9e);font-size:11px}
+      @media(min-width:500px){.am-hero{padding:22px}.am-main{grid-template-columns:1fr 130px}
+        .am-ring{width:122px;height:122px}.am-details{max-width:440px}}
+    </style>
+    <section class="am-hero">
+      <div class="am-top"><div><div class="am-title">${esc(title)}</div>
+        <div class="am-status">${esc(t[state]||state)}</div></div>
+        <div class="am-pill">${pill}</div></div>
+      <div class="am-main">
+        <div class="am-machine">${machine}</div>
+        <div class="am-ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="48"/>
+          <circle class="value" cx="56" cy="56" r="48"/></svg>
+          <div class="am-pct">${pctText}<small>${t.completed}</small></div></div>
+      </div>
+      ${metrics?`<div class="am-details">${metrics}</div>`:""}
+    </section>
+    ${chips?`<div class="am-chips">${chips}</div>`:""}
+    ${state==="finished"&&attrs.emptied_button_entity?`
+      <div class="am-actions"><button class="am-action primary am-emptied" id="am-emptied">
+      <span>✓</span>${t.emptied}</button></div>`:""}
+    ${hasCommands?`<div class="am-actions">
+      ${act(attrs.start_entity,"start",t.start,"▶",!running,"primary")}
+      ${act(attrs.pause_entity,"pause",t.pause,"❚❚",running)}
+      ${act(attrs.stop_entity,"stop",t.stop,"■",running,"stop")}
+    </div>
+    ${this._confirmStop?`<div class="am-confirm"><span>${t.confirmStop}</span>
+      <button class="danger" id="am-stop-confirm">${t.confirm}</button>
+      <button id="am-stop-cancel">${t.cancel}</button></div>`:""}`:""}
+    ${controls.length?`<details ${this._expanded?"open":""} id="am-details">
+      <summary><span>${t.programming}</span><span>${this._expanded?"▴":"▾"}</span></summary>
+      <div class="am-settings">${controls.map(id=>this._controlRow(id,t)).join("")}</div>
+    </details>`:""}
+    </ha-card>`;
+    const on=(sel,fn)=>{const el=this.querySelector(sel); if(el) el.addEventListener("click",fn);};
+    on("#am-emptied",()=>this._call("button","press",{entity_id:attrs.emptied_button_entity}));
+    on("#am-start",()=>this._command(attrs.start_entity,"start"));
+    on("#am-pause",()=>this._command(attrs.pause_entity,"pause"));
+    on("#am-stop",()=>{this._confirmStop=true; this._render();});
+    on("#am-stop-confirm",()=>{this._confirmStop=false;
+      this._command(attrs.stop_entity,"stop"); this._render();});
+    on("#am-stop-cancel",()=>{this._confirmStop=false; this._render();});
+    const det=this.querySelector("#am-details");
+    if(det) det.addEventListener("toggle",()=>{ this._expanded=det.open; });
+    this._bindControls();
+  }
+}
+
+class ApplianceMonitorCardEditor extends HTMLElement {
+  setConfig(config) { this._config = config; this._render(); }
+  set hass(hass) { this._hass = hass; this._render(); }
+  _render() {
+    if (!this._hass || !this._config) return;
+    this.innerHTML = `
+      <div style="display:grid;gap:12px;padding:8px 0">
+        <ha-entity-picker label="Entity (sensor stato)" allow-custom-entity></ha-entity-picker>
+        <ha-textfield label="Titolo / Title (opzionale)"></ha-textfield>
+        <div style="color:var(--secondary-text-color);font-size:.9em">
+          Comandi, programmazione, avanzamento e immagine si configurano nell'integrazione
+          (Impostazioni → Dispositivi e servizi → Appliance Monitor → Configura),
+          non nella card. / Commands and programming are configured in the
+          integration options, not in the card.
+        </div>
+      </div>`;
+    const picker = this.querySelector("ha-entity-picker");
+    picker.hass = this._hass;
+    picker.value = this._config.entity || "";
+    picker.addEventListener("value-changed", (ev) => this._changed("entity", ev.detail.value));
+    const field = this.querySelector("ha-textfield");
+    field.value = this._config.title || "";
+    field.addEventListener("input", (ev) => this._changed("title", ev.target.value));
+  }
+  _changed(key, value) {
+    const config = { ...this._config, [key]: value };
+    if (!value) delete config[key];
+    this.dispatchEvent(new CustomEvent("config-changed",
+      { detail: { config }, bubbles: true, composed: true }));
+  }
+}
+
+customElements.define("appliance-monitor-card", ApplianceMonitorCard);
+customElements.define("appliance-monitor-card-editor", ApplianceMonitorCardEditor);
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "appliance-monitor-card",
+  name: "Appliance Monitor Card",
+  description: "Illustrazione grande, anello percentuale, metriche, comandi e programmazione.",
+  preview: true,
+});

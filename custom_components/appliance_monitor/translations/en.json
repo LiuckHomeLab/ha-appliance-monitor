@@ -1,0 +1,132 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add appliance",
+        "description": "Instant power is NOT required: the running sensor or the text state are enough. All sensors are optional, but at least one source among running, text state and power is needed. Optional command entities (start/pause/stop and a free list of programming entities) enable control from the included card. If the optional remote-control enable sensor is set and not active, the card shows monitoring only, hiding commands and programming. Cycle start/end and low-product notifications use the notify service below (empty = no notifications; appliance_monitor_* events still fire for automations). Optional progress sensor and image feed the percentage ring in the card.",
+        "data": {
+          "name": "Name",
+          "appliance_type": "Type",
+          "running_entity": "Running sensor (binary_sensor, optional)",
+          "state_entity": "Text state sensor (optional)",
+          "energy_entity": "Total energy sensor kWh (optional)",
+          "finish_entity": "Estimated finish / remaining time sensor (optional)",
+          "progress_entity": "Progress percentage sensor 0-100 (optional, ring in the card)",
+          "image_url": "Appliance image override (optional, e.g. /local/washer.png or URL; empty = built-in illustration)",
+          "door_entity": "Door sensor (optional, auto reset)",
+          "power_entity": "Instant power sensor W (optional, fallback)",
+          "running_values": "'Running' state values (comma separated, empty = defaults)",
+          "start_entity": "Start command entity (button/switch, optional)",
+          "pause_entity": "Pause command entity (button/switch, optional)",
+          "stop_entity": "Stop command entity (button/switch, optional)",
+          "control_entities": "Control / programming entities (free list, optional)",
+          "remote_control_entity": "Remote control enable sensor (binary_sensor, optional, e.g. Samsung Smart Control, LG Remote Start, Home Connect remote start)",
+          "power_start_w": "Cycle start power (W)",
+          "power_end_w": "Cycle end power (W)",
+          "finish_delay_minutes": "End-of-cycle confirmation minutes",
+          "min_cycle_minutes": "Minimum cycle duration (minutes)",
+          "notify_start": "Notify on cycle start",
+          "notify_finish": "Notify on cycle end",
+          "notify_service": "Notify service (e.g. notify.family)",
+          "product_entities": "Low-product sensors (free list, optional: detergent, softener, salt, rinse aid...)",
+          "product_alarm_values": "Product alarm values for text sensors (comma-separated, empty = defaults)",
+          "product_reminder_24h": "Remind every 24h while a product/maintenance alarm persists",
+          "maintenance_entities": "Maintenance / machine-care sensors (free list, optional: drum clean, dishwasher care...)",
+          "maintenance_threshold": "Maintenance countdown threshold (cycles left, alarm at or below)",
+          "maintenance_alarm_values": "Maintenance alarm values for text sensors (comma-separated, empty = defaults)"
+        }
+      }
+    },
+    "error": {
+      "no_source": "Pick at least one source: running sensor, text state or power."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Appliance options",
+        "data": {
+          "name": "Name",
+          "appliance_type": "Type",
+          "running_entity": "Running sensor (binary_sensor, optional)",
+          "state_entity": "Text state sensor (optional)",
+          "energy_entity": "Total energy sensor kWh (optional)",
+          "finish_entity": "Estimated finish / remaining time sensor (optional)",
+          "progress_entity": "Progress percentage sensor 0-100 (optional, ring in the card)",
+          "image_url": "Appliance image override (optional, e.g. /local/washer.png or URL; empty = built-in illustration)",
+          "door_entity": "Door sensor (optional, auto reset)",
+          "power_entity": "Instant power sensor W (optional, fallback)",
+          "running_values": "'Running' state values (comma separated, empty = defaults)",
+          "start_entity": "Start command entity (button/switch, optional)",
+          "pause_entity": "Pause command entity (button/switch, optional)",
+          "stop_entity": "Stop command entity (button/switch, optional)",
+          "control_entities": "Control / programming entities (free list, optional)",
+          "remote_control_entity": "Remote control enable sensor (binary_sensor, optional, e.g. Samsung Smart Control, LG Remote Start, Home Connect remote start)",
+          "power_start_w": "Cycle start power (W)",
+          "power_end_w": "Cycle end power (W)",
+          "finish_delay_minutes": "End-of-cycle confirmation minutes",
+          "min_cycle_minutes": "Minimum cycle duration (minutes)",
+          "notify_start": "Notify on cycle start",
+          "notify_finish": "Notify on cycle end",
+          "notify_service": "Notify service (e.g. notify.family)",
+          "product_entities": "Low-product sensors (free list, optional: detergent, softener, salt, rinse aid...)",
+          "product_alarm_values": "Product alarm values for text sensors (comma-separated, empty = defaults)",
+          "product_reminder_24h": "Remind every 24h while a product/maintenance alarm persists",
+          "maintenance_entities": "Maintenance / machine-care sensors (free list, optional: drum clean, dishwasher care...)",
+          "maintenance_threshold": "Maintenance countdown threshold (cycles left, alarm at or below)",
+          "maintenance_alarm_values": "Maintenance alarm values for text sensors (comma-separated, empty = defaults)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "appliance_type": {
+      "options": {
+        "washer": "Washing machine",
+        "dryer": "Tumble dryer",
+        "dishwasher": "Dishwasher",
+        "oven": "Oven",
+        "fridge": "Fridge",
+        "microwave": "Microwave",
+        "generic": "Generic"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "state": {
+        "name": "State",
+        "state": {
+          "off": "Off",
+          "running": "Running",
+          "finished": "Finished, to empty"
+        }
+      },
+      "total_cycles": {
+        "name": "Total cycles"
+      },
+      "last_duration": {
+        "name": "Last cycle duration"
+      },
+      "cycle_energy": {
+        "name": "Current cycle energy"
+      },
+      "last_energy": {
+        "name": "Last cycle energy"
+      },
+      "estimated_finish": {
+        "name": "Estimated finish"
+      }
+    },
+    "binary_sensor": {
+      "running": {
+        "name": "Running"
+      }
+    },
+    "button": {
+      "mark_emptied": {
+        "name": "Mark as emptied"
+      }
+    }
+  }
+}

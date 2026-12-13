@@ -1,0 +1,217 @@
+"""Test della logica di ciclo senza Home Assistant.
+
+Esecuzione: python3 -m pytest tests/  oppure  python3 tests/test_cycle.py
+"""
+
+import os
+import sys
+
+sys.path.insert(
+    0,
+    os.path.join(
+        os.path.dirname(__file__), "..", "custom_components", "appliance_monitor"
+    ),
+)
+
+from cycle import (  # noqa: E402
+    EVENT_FINISHED,
+    EVENT_STARTED,
+    CycleTracker,
+    ProductAlarmTracker,
+    combine_signals,
+    maintenance_alarm_state,
+    product_alarm_state,
+    signal_from_binary,
+    signal_from_power,
+    signal_from_text,
+)
+
+RUNNING = ["run", "wash", "dry", "rinse", "spin", "pause"]
+
+
+def make_tracker():
+    return CycleTracker(finish_delay_s=120, min_cycle_s=60)
+
+
+def test_binary_priority_over_power():
+    # Il caso di Luca: niente potenza, basta il binary in esecuzione.
+    assert combine_signals(signal_from_binary("on"), None, None) is True
+    assert combine_signals(None, signal_from_text("run", RUNNING), None) is True
+    assert combine_signals(None, None, signal_from_power(500, 10, 3)) is True
+    assert combine_signals(None, None, None) is None
+
+
+def test_text_mapping_smartthings():
+    assert signal_from_text("run", RUNNING) is True
+    assert signal_from_text("pause", RUNNING) is True
+    assert signal_from_text("finished", RUNNING) is False
+    assert signal_from_text("off", RUNNING) is False
+    assert signal_from_text("unavailable", RUNNING) is None
+
+
+def test_power_hysteresis():
+    assert signal_from_power(2000, 10, 3) is True
+    assert signal_from_power(1, 10, 3) is False
+    assert signal_from_power(5, 10, 3) is None
+    assert signal_from_power(None, 10, 3) is None
+
+
+def test_full_cycle_with_energy():
+    tracker = make_tracker()
+    assert tracker.state == "off"
+    events = tracker.update(True, now=1000, energy_kwh=100.0)
+    assert events == [EVENT_STARTED]
+    assert tracker.state == "running"
+    # Energia ciclo in corso
+    tracker.update(True, now=2000, energy_kwh=100.4)
+    assert tracker.current_cycle_energy_kwh == 0.4
+    # Fine segnalata: debounce di 120 s
+    assert tracker.update(False, now=4600, energy_kwh=100.8) == []
+    assert tracker.state == "running"
+    assert tracker.tick(now=4700, energy_kwh=100.8) == []
+    events = tracker.tick(now=4721, energy_kwh=100.8)
+    assert events == [EVENT_FINISHED]
+    assert tracker.state == "finished"
+    assert tracker.total_cycles == 1
+    assert tracker.last_cycle_duration_s == 3600
+    assert tracker.last_cycle_energy_kwh == 0.8
+    # Svuotato -> off
+    assert tracker.mark_emptied() is True
+    assert tracker.state == "off"
+    assert tracker.mark_emptied() is False
+
+
+def test_finish_debounce_cancelled_by_restart():
+    tracker = make_tracker()
+    tracker.update(True, now=0)
+    tracker.update(False, now=3600)  # pausa lunga / fine apparente
+    tracker.update(True, now=3650)  # riparte prima del debounce
+    assert tracker.tick(now=4000) == []
+    assert tracker.state == "running"
+    assert tracker.total_cycles == 0
+
+
+def test_short_cycle_ignored():
+    tracker = make_tracker()
+    tracker.update(True, now=0, energy_kwh=10.0)
+    tracker.update(False, now=30, energy_kwh=10.01)
+    events = tracker.tick(now=200, energy_kwh=10.01)
+    assert events == []
+    assert tracker.state == "off"
+    assert tracker.total_cycles == 0
+
+
+def test_cycle_without_energy():
+    tracker = make_tracker()
+    tracker.update(True, now=0)
+    tracker.update(False, now=1800)
+    assert tracker.tick(now=2000) == [EVENT_FINISHED]
+    assert tracker.last_cycle_energy_kwh is None
+    assert tracker.last_cycle_duration_s == 1800
+
+
+def test_energy_counter_reset():
+    tracker = make_tracker()
+    tracker.update(True, now=0, energy_kwh=999.0)
+    tracker.update(False, now=3600, energy_kwh=0.5)  # contatore azzerato
+    tracker.tick(now=3800, energy_kwh=0.5)
+    assert tracker.last_cycle_energy_kwh == 0.5
+
+
+def test_persistence_roundtrip():
+    tracker = make_tracker()
+    tracker.update(True, now=100, energy_kwh=50.0)
+    tracker.update(False, now=3700, energy_kwh=50.9)
+    tracker.tick(now=3900, energy_kwh=50.9)
+    restored = CycleTracker.from_dict(tracker.to_dict())
+    assert restored.state == "finished"
+    assert restored.total_cycles == 1
+    assert restored.last_cycle_energy_kwh == 0.9
+    assert restored.last_cycle_duration_s == 3600
+
+
+def test_product_alarm_binary():
+    # Detersivo/ammorbidente Samsung: binary_sensor on = aggiungere.
+    assert product_alarm_state("on", "binary_sensor") is True
+    assert product_alarm_state("off", "binary_sensor") is False
+    assert product_alarm_state("unavailable", "binary_sensor") is None
+    assert product_alarm_state(None, "binary_sensor") is None
+
+
+def test_product_alarm_text_and_numeric():
+    # Sale/brillantante: testuale o numerico.
+    assert product_alarm_state("low", "sensor") is True
+    assert product_alarm_state("Aggiungi", "sensor") is True
+    assert product_alarm_state("aggiungi_detersivo", "sensor") is True
+    assert product_alarm_state("vuoto", "sensor") is True
+    assert product_alarm_state("ok", "sensor") is False
+    assert product_alarm_state("pieno", "sensor") is False
+    assert product_alarm_state("buono", "sensor") is False  # "on" non scatta
+    assert product_alarm_state("0", "sensor") is True
+    assert product_alarm_state("2", "sensor") is False
+    assert product_alarm_state("unknown", "sensor") is None
+    # Valori personalizzati sostituiscono i predefiniti.
+    assert product_alarm_state("refill_now", "sensor", ["refill"]) is True
+    assert product_alarm_state("low", "sensor", ["refill"]) is False
+
+
+def test_product_alarm_transitions_antispam():
+    tracker = ProductAlarmTracker(reminder_s=100)
+    # Allarme gia' presente al seed: nessuna notifica.
+    assert tracker.update("a", True, now=0, seed=True) is False
+    assert tracker.update("a", True, now=10) is False  # persiste: silenzio
+    assert tracker.update("a", None, now=15) is False  # ignoto: niente
+    assert tracker.update("a", False, now=20) is False  # rabboccato
+    assert tracker.update("a", True, now=30) is True  # nuova transizione
+    assert tracker.update("a", True, now=40) is False
+    # Promemoria solo dopo l'intervallo, poi riparte il timer.
+    assert tracker.reminders_due(now=100) == []
+    assert tracker.reminders_due(now=131) == ["a"]
+    assert tracker.reminders_due(now=200) == []
+    assert tracker.reminders_due(now=232) == ["a"]
+    # Rabbocco azzera promemoria.
+    tracker.update("a", False, now=300)
+    assert tracker.reminders_due(now=1000) == []
+
+
+def test_product_alarm_persistence():
+    tracker = ProductAlarmTracker()
+    tracker.update("a", True, now=50)
+    restored = ProductAlarmTracker.from_dict(tracker.to_dict())
+    assert restored.states == {"a": True}
+    assert restored.update("a", True, now=60) is False  # niente doppione
+
+
+def test_maintenance_alarm_countdown():
+    # Pulizia cestello: cicli rimanenti, allarme a soglia o sotto.
+    assert maintenance_alarm_state("0", "sensor") is True
+    assert maintenance_alarm_state("5", "sensor") is False
+    assert maintenance_alarm_state("5", "sensor", threshold=5) is True
+    assert maintenance_alarm_state("2", "sensor", threshold=5) is True
+    assert maintenance_alarm_state("unavailable", "sensor") is None
+
+
+def test_maintenance_alarm_text_and_binary():
+    # Machine care Home Connect e simili.
+    assert maintenance_alarm_state("on", "binary_sensor") is True
+    assert maintenance_alarm_state("off", "binary_sensor") is False
+    assert maintenance_alarm_state("due", "sensor") is True
+    assert maintenance_alarm_state("machine_care_required", "sensor") is True
+    assert maintenance_alarm_state("necessaria", "sensor") is True
+    assert maintenance_alarm_state("ok", "sensor") is False
+    assert maintenance_alarm_state("off", "sensor") is False
+    # Valori personalizzati sostituiscono i predefiniti.
+    assert maintenance_alarm_state("due", "sensor", 0, ["xyz"]) is False
+
+
+if __name__ == "__main__":
+    failures = 0
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+                print(f"OK   {name}")
+            except AssertionError as exc:
+                failures += 1
+                print(f"FAIL {name}: {exc}")
+    sys.exit(1 if failures else 0)

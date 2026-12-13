@@ -1,0 +1,234 @@
+# Appliance Monitor
+
+Monitoraggio elettrodomestici per Home Assistant: stato del ciclo
+(spento / in funzione / finito da svuotare), energia per ciclo, durata,
+conteggio cicli e notifiche di avvio/fine ciclo e mancanza prodotti —
+**senza bisogno della potenza
+istantanea**.
+
+## Come rileva il ciclo
+
+Le sorgenti sono tutte opzionali e configurabili, in ordine di priorità:
+
+1. **binary_sensor "in esecuzione"** (es. SmartThings Samsung, LG ThinQ,
+   Home Connect) — la via consigliata;
+2. **sensore di stato testuale** (valori tipo `run`, `wash`, `dry`,
+   configurabili);
+3. **potenza istantanea** con soglie di avvio/fine — fallback per prese
+   smart su elettrodomestici non connessi.
+
+Se configuri anche il sensore di **energia totale (kWh)**, calcola
+l'energia del ciclo in corso e dell'ultimo ciclo. Il sensore porta
+(opzionale) resetta automaticamente lo stato "finito da svuotare".
+
+## Entità create (per elettrodomestico)
+
+| Entità | Descrizione |
+|---|---|
+| `sensor.<nome>_stato` | `off` / `running` / `finished` |
+| `binary_sensor.<nome>_in_funzione` | ciclo in corso |
+| `sensor.<nome>_energia_ciclo` | kWh ciclo in corso (se energia configurata) |
+| `sensor.<nome>_energia_ultimo_ciclo` | kWh ultimo ciclo |
+| `sensor.<nome>_durata_ultimo_ciclo` | minuti |
+| `sensor.<nome>_cicli_totali` | contatore persistente |
+| `sensor.<nome>_fine_stimata` | passthrough (se configurata) |
+| `button.<nome>_segna_svuotato` | reset `finished → off` |
+
+Tipi supportati: lavatrice, asciugatrice, lavastoviglie, forno,
+frigorifero, microonde, generico. Si aggiunge un elettrodomestico alla
+volta da **Impostazioni → Dispositivi e servizi → Aggiungi integrazione →
+Appliance Monitor**; ripeti per gli altri.
+
+## Card Lovelace inclusa
+
+```yaml
+type: custom:appliance-monitor-card
+entity: sensor.lavatrice_stato
+# title: Lavatrice        # opzionale
+```
+
+Illustrazione grande dell'elettrodomestico a sinistra, anello
+percentuale separato a destra con % e "COMPLETATO", pill di stato,
+griglia metriche (fine stimata, energia, durata, cicli), chip avvisi,
+azioni e pulsante "segna svuotato" quando ha finito. La card si
+registra da sola, nessuna risorsa da aggiungere a mano.
+
+In configurazione (anche da **Configura**) puoi indicare:
+
+- **sensore avanzamento percentuale** (opzionale, 0–100): alimenta
+  l'anello percentuale separato a destra dell'illustrazione. A ciclo
+  finito l'anello è pieno verde (100%), da spento è vuoto. Senza
+  sensore, in funzione mostra "—". Esempi: lavatrice
+  `sensor.lavatrice_avanzamento_percentuale`, asciugatrice
+  `sensor.asciugatrice_avanzamento_percentuale`, lavastoviglie
+  `sensor.cucina_lavastoviglie_avanzamento_programma`;
+- **immagine elettrodomestico**: di default la card usa le
+  **illustrazioni integrate** dettagliate, una per tipo (lavatrice,
+  asciugatrice, lavastoviglie, forno, frigorifero, microonde,
+  generico), tutte nello stesso stile (gradienti, vetro scuro,
+  animazioni in funzione: tamburo che ruota, onde in lavastoviglie,
+  calore in forno/microonde). Il campo immagine resta come override
+  opzionale (percorso `/local/...` o URL); vuoto = illustrazione
+  integrata, che ricompare anche se l'immagine non si carica.
+
+## Comandi e programmazione dalla card (opzionale)
+
+In configurazione (anche da **Configura** su un elettrodomestico già
+aggiunto) puoi indicare, tutti opzionali:
+
+- **entità comando avvio / pausa / arresto**: `button` o `switch` (es.
+  Samsung SmartThings `button.lavatrice_avvio`, `button.lavatrice_pausa`,
+  `button.lavatrice_arresto`). La card mostra i pulsanti solo se
+  configurati: Avvio è disabilitato durante il ciclo, Pausa e Arresto
+  sono attivi solo a ciclo in corso, e l'arresto chiede conferma;
+- **lista libera di entità di controllo/programmazione**: seleziona le
+  entità che vuoi comandare (`select`, `switch`, `number`, `button`,
+  `input_select`, `input_boolean`, `input_number`). La card le mostra in
+  una sezione espandibile **Programmazione**, ognuna col controllo adatto
+  al dominio: menu per le select, interruttore per gli switch, slider +
+  campo numerico per i number, pulsante per i button. Nessun nome o
+  opzione è assunto: funziona con SmartThings, ThinQ, Home Connect o
+  helper propri;
+- **sensore abilitazione controllo remoto** (`binary_sensor`, opzionale):
+  se configurato e non attivo, la card mostra solo il monitoraggio:
+  comandi e programmazione non compaiono affatto, senza avvisi né
+  pulsanti disabilitati. Quando torna attivo, ricompaiono. Per Samsung
+  è lo Smart Control, es. `binary_sensor.lavatrice_smart_control`:
+  senza, le entità di comando esistono ma la macchina non risponde.
+
+Esempio lavatrice Samsung (asciugatrice analoga):
+
+- avvio/pausa/arresto: `button.lavatrice_avvio`, `button.lavatrice_pausa`,
+  `button.lavatrice_arresto`
+- programmazione: `select.lavatrice_ciclo`, `select.lavatrice_temperatura`,
+  `select.lavatrice_centrifuga`, `select.lavatrice_risciacquo`,
+  `switch.lavatrice_prelavaggio`, `switch.lavatrice_intensivo`,
+  `number.lavatrice_ritardo_di_avvio` (più, se vuoi, quantità
+  detersivo/ammorbidente)
+- controllo remoto: `binary_sensor.lavatrice_smart_control`
+
+Per l'asciugatrice: `button.asciugatrice_avvio/pausa/arresto`,
+`select.asciugatrice_ciclo`, `select.asciugatrice_livello_asciugatura`,
+`select.asciugatrice_tempo_di_asciugatura`, `switch.asciugatrice_antipiega`,
+`number.asciugatrice_ritardo_di_avvio`,
+`binary_sensor.asciugatrice_smart_control`.
+
+## Notifiche: avvio, fine ciclo, mancanza prodotti, manutenzione
+
+In configurazione (anche da **Configura**) indichi un unico **servizio
+notify** (es. `notify.famiglia`) e scegli cosa ricevere:
+
+- **notifica avvio ciclo** e **notifica fine ciclo**: toggle separati.
+  La fine include durata ed energia dell'ultimo ciclo, se disponibili;
+  l'avvio include la fine stimata, se configurata;
+- **sensori mancanza prodotti**: lista libera opzionale (`binary_sensor`
+  e `sensor`) per detersivo, ammorbidente, sale, brillantante ecc.
+  Allarme quando un `binary_sensor` va `on`, un sensore testuale assume
+  un valore di allarme (predefiniti: `low`, `empty`, `refill`, `aggiungi`,
+  `basso`, `vuoto`, `esaurito`...; personalizzabili) o un sensore
+  numerico scende a 0. Notifica **solo sulla transizione** verso
+  l'allarme, mai ripetuta finché persiste (promemoria ogni 24h
+  attivabile); un allarme già presente all'avvio non notifica. Il testo
+  usa il nome del sensore, es. "Lavatrice: Aggiungi detersivo".
+
+- **sensori manutenzione / machine care**: lista libera separata dai
+  prodotti (testi ed eventi distinti), stesso anti-spam. Allarme da
+  `binary_sensor` on, valore testuale (`due`, `required`, `necessaria`,
+  `promemoria`...; personalizzabili) o **countdown numerico** — es.
+  cicli rimanenti alla pulizia cestello — quando scende alla soglia
+  configurabile o sotto (default 0; metti es. 2 per essere avvisato con
+  qualche ciclo di anticipo).
+
+Se lasci il servizio notify vuoto non parte nessuna notifica, ma vengono
+comunque emessi gli eventi `appliance_monitor_cycle_started`,
+`appliance_monitor_cycle_finished` e `appliance_monitor_product_low` e `appliance_monitor_maintenance_due`
+(con nome/tipo elettrodomestico e, per la fine, durata/energia), così
+puoi gestire tutto con le tue automazioni.
+
+Esempio (Samsung SmartThings + lavastoviglie):
+
+- **Lavatrice**: avvio+fine attivi, prodotti
+  `binary_sensor.lavatrice_aggiungi_detersivo`,
+  `binary_sensor.lavatrice_aggiungi_ammorbidente`, manutenzione
+  `sensor.lavatrice_pulizia_cestello_fra` (countdown cicli)
+- **Asciugatrice**: avvio+fine attivi, nessun sensore prodotto
+- **Lavastoviglie**: avvio+fine attivi, prodotti
+  `sensor.cucina_lavastoviglie_sale`,
+  `sensor.cucina_lavastoviglie_brillantante`, manutenzione
+  `sensor.cucina_lavastoviglie_promemoria_cura_lavastoviglie`
+
+> Se oggi hai automazioni di notifica inizio/fine ciclo o mancanza
+> prodotti o manutenzione, **disattivale dopo l'installazione** per evitare doppioni:
+> le sostituisce l'integrazione.
+
+## Installazione
+
+**Marketplace/HACS**: aggiungi questo repository come repository
+personalizzato (categoria *Integrazione*), scarica **Appliance Monitor**,
+riavvia Home Assistant, poi aggiungi l'integrazione da Dispositivi e
+servizi. Scaricare non basta: va anche aggiunta.
+
+**Manuale**: copia `custom_components/appliance_monitor/` in
+`/config/custom_components/` e riavvia.
+
+## Note
+
+- La fine ciclo viene confermata dopo i minuti di debounce configurati
+  (default 2), così pause e ammollo non chiudono il ciclo in anticipo.
+- Cicli più brevi della durata minima (default 1 minuto) vengono ignorati.
+- Stato, contatori e ultimo ciclo sopravvivono ai riavvii.
+
+---
+
+# Appliance Monitor (English)
+
+Appliance cycle monitoring for Home Assistant: cycle state
+(off / running / finished-to-empty), per-cycle energy, duration, cycle
+counter and cycle start/end + low-product notifications — **no instant
+power sensor required**.
+
+Sources are all optional and configurable, in priority order:
+1. **running binary_sensor** (SmartThings, LG ThinQ, Home Connect, ...);
+2. **text state sensor** (`run`, `wash`, `dry`, ... configurable);
+3. **instant power** with start/end thresholds — fallback for smart plugs.
+
+With a **total energy (kWh)** sensor it computes current and last cycle
+energy. An optional door sensor auto-resets the "finished" state.
+Appliance types: washer, dryer, dishwasher, oven, fridge, microwave,
+generic. Add one appliance at a time via Settings → Devices & services.
+
+Included Lovelace card: `custom:appliance-monitor-card` with
+`entity: sensor.<name>_stato` (state sensor): large appliance
+illustration on the left, separate percentage ring on the right,
+status pill, metrics grid, alert chips, actions and a "mark emptied"
+button. Optional in the integration options: a **progress percentage
+sensor** (0–100; full green ring at 100% when finished, empty when
+off, "—" while running if unset). Illustrations are **built in** for
+every type (washer, dryer, dishwasher, oven, fridge, microwave,
+generic — one consistent detailed style with running animations); an
+optional image field (`/local/...` path or URL) overrides them.
+
+Optional control from the card: configure start/pause/stop command
+entities (`button` or `switch`; stop asks for confirmation) and a free
+list of programming entities (`select`/`switch`/`number`/`button`/
+`input_*`), rendered per domain in an expandable "Programming" section.
+An optional remote-control enable `binary_sensor` (e.g. Samsung Smart
+Control) hides commands and programming entirely while not active,
+leaving monitoring only; they reappear when it turns on.
+
+Notifications: separate toggles for cycle start and cycle end (with
+duration/energy when available) plus a free list of low-product sensors
+(detergent, softener, salt, rinse aid...; `binary_sensor` on, alarm text
+values, or numeric <= 0), notified only on the transition into alarm,
+with an optional 24h reminder, plus a separate free list of
+maintenance/machine-care sensors (binary on, alarm text, or a numeric
+cycles-left countdown at/below a configurable threshold). All use one
+configurable notify service;
+leave it empty to get only the `appliance_monitor_cycle_started` /
+`_finished` / `_product_low` / `_maintenance_due` events for your own automations. Disable
+any pre-existing notification automations after installing to avoid
+duplicates.
+
+Install via HACS/Marketplace custom repository, restart, then add the
+integration under Devices & services (downloading alone is not enough),
+or copy `custom_components/appliance_monitor/` manually.

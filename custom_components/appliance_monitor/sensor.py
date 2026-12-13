@@ -1,0 +1,157 @@
+"""Sensori per Appliance Monitor."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfTime
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import CONF_FINISH_ENTITY, DOMAIN, STATE_FINISHED, STATE_OFF, STATE_RUNNING
+from .coordinator import ApplianceCoordinator
+from .entity import ApplianceEntity
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    coordinator: ApplianceCoordinator = hass.data[DOMAIN][entry.entry_id]
+    entities: list[SensorEntity] = [
+        ApplianceStateSensor(coordinator),
+        ApplianceTotalCyclesSensor(coordinator),
+        ApplianceLastDurationSensor(coordinator),
+    ]
+    if coordinator.energy_configured:
+        entities.append(ApplianceCycleEnergySensor(coordinator))
+        entities.append(ApplianceLastEnergySensor(coordinator))
+    if coordinator.finish_configured:
+        entities.append(ApplianceFinishSensor(coordinator))
+    async_add_entities(entities)
+
+
+class ApplianceStateSensor(ApplianceEntity, SensorEntity):
+    """Stato: off / running / finished."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [STATE_OFF, STATE_RUNNING, STATE_FINISHED]
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "state", "stato")
+
+    @property
+    def native_value(self) -> str:
+        return self.coordinator.tracker.state
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        tracker = self.coordinator.tracker
+        slug = self.coordinator.slug
+        attrs: dict = {
+            "appliance_type": self.coordinator.appliance_type,
+            "appliance_name": self.coordinator.name,
+            "total_cycles": tracker.total_cycles,
+            "last_cycle_duration_s": tracker.last_cycle_duration_s,
+            "last_cycle_energy_kwh": tracker.last_cycle_energy_kwh,
+            "current_cycle_energy_kwh": tracker.current_cycle_energy_kwh,
+            # Id attesi delle entita' sorelle, per la card inclusa.
+            "running_entity": f"binary_sensor.{slug}_in_funzione",
+            "cycle_energy_entity": f"sensor.{slug}_energia_ciclo",
+            "finish_entity": f"sensor.{slug}_fine_stimata",
+            "emptied_button_entity": f"button.{slug}_segna_svuotato",
+            # Comandi/programmazione configurati (start_entity,
+            # pause_entity, stop_entity, control_entities,
+            # remote_control_entity): la card li legge da qui.
+            **self.coordinator.command_config,
+            # Avanzamento/immagine per anello percentuale della card.
+            **self.coordinator.display_config,
+        }
+        if tracker.cycle_started_at:
+            attrs["cycle_started_at"] = datetime.fromtimestamp(
+                tracker.cycle_started_at, tz=timezone.utc
+            ).isoformat()
+        if tracker.last_finished_at:
+            attrs["last_finished_at"] = datetime.fromtimestamp(
+                tracker.last_finished_at, tz=timezone.utc
+            ).isoformat()
+        return attrs
+
+
+class ApplianceTotalCyclesSensor(ApplianceEntity, SensorEntity):
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:counter"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "total_cycles", "cicli_totali")
+
+    @property
+    def native_value(self) -> int:
+        return self.coordinator.tracker.total_cycles
+
+
+class ApplianceLastDurationSensor(ApplianceEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_icon = "mdi:timer-outline"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "last_duration", "durata_ultimo_ciclo")
+
+    @property
+    def native_value(self) -> float | None:
+        duration = self.coordinator.tracker.last_cycle_duration_s
+        return round(duration / 60, 1) if duration is not None else None
+
+
+class ApplianceCycleEnergySensor(ApplianceEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_icon = "mdi:lightning-bolt"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "cycle_energy", "energia_ciclo")
+
+    @property
+    def native_value(self) -> float | None:
+        if self.coordinator.tracker.state != STATE_RUNNING:
+            return 0.0
+        return self.coordinator.tracker.current_cycle_energy_kwh
+
+
+class ApplianceLastEnergySensor(ApplianceEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_icon = "mdi:lightning-bolt-outline"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "last_energy", "energia_ultimo_ciclo")
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.tracker.last_cycle_energy_kwh
+
+
+class ApplianceFinishSensor(ApplianceEntity, SensorEntity):
+    """Passthrough del sensore fine stimata / tempo rimanente configurato."""
+
+    _attr_icon = "mdi:clock-end"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "estimated_finish", "fine_stimata")
+
+    @property
+    def native_value(self) -> str | None:
+        entity_id = self.coordinator.cfg.get(CONF_FINISH_ENTITY)
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in ("unavailable", "unknown"):
+            return None
+        return state.state

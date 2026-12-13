@@ -1,0 +1,243 @@
+"""Config flow per Appliance Monitor: un elettrodomestico per entry."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+from homeassistant import config_entries
+from homeassistant.core import callback
+from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers import selector
+
+from .const import (
+    APPLIANCE_TYPES,
+    CONF_CONTROL_ENTITIES,
+    CONF_DOOR_ENTITY,
+    CONF_ENERGY_ENTITY,
+    CONF_FINISH_DELAY,
+    CONF_FINISH_ENTITY,
+    CONF_MAINTENANCE_ALARM_VALUES,
+    CONF_MAINTENANCE_ENTITIES,
+    CONF_MAINTENANCE_THRESHOLD,
+    CONF_MIN_CYCLE,
+    CONF_NAME,
+    CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_FINISH,
+    CONF_NOTIFY_SERVICE,
+    CONF_NOTIFY_START,
+    CONF_PRODUCT_ALARM_VALUES,
+    CONF_PRODUCT_ENTITIES,
+    CONF_PRODUCT_REMINDER,
+    CONF_POWER_END,
+    CONF_POWER_ENTITY,
+    CONF_IMAGE_URL,
+    CONF_PAUSE_ENTITY,
+    CONF_POWER_START,
+    CONF_PROGRESS_ENTITY,
+    CONF_REMOTE_CONTROL_ENTITY,
+    CONF_RUNNING_ENTITY,
+    CONF_RUNNING_VALUES,
+    CONF_START_ENTITY,
+    CONF_STATE_ENTITY,
+    CONF_STOP_ENTITY,
+    CONF_TYPE,
+    CONTROL_DOMAINS,
+    DEFAULT_FINISH_DELAY_MINUTES,
+    DEFAULT_MAINTENANCE_THRESHOLD,
+    DEFAULT_MIN_CYCLE_MINUTES,
+    DEFAULT_POWER_END_W,
+    DEFAULT_POWER_START_W,
+    DOMAIN,
+)
+
+
+def _entity(
+    domain: str | list[str] | None = None, multiple: bool = False
+) -> selector.EntitySelector:
+    config: dict[str, Any] = {}
+    if domain:
+        config["domain"] = domain
+    if multiple:
+        config["multiple"] = True
+    return selector.EntitySelector(selector.EntitySelectorConfig(**config))
+
+
+def _number(minimo: float, massimo: float, unita: str) -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=minimo,
+            max=massimo,
+            step=0.5,
+            unit_of_measurement=unita,
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
+def _optional(key: str, defaults: dict[str, Any]) -> vol.Optional:
+    value = defaults.get(key)
+    if value:
+        return vol.Optional(key, description={"suggested_value": value})
+    return vol.Optional(key)
+
+
+def build_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Schema condiviso tra config flow e options flow."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_NAME, default=defaults.get(CONF_NAME, "")
+            ): selector.TextSelector(),
+            vol.Required(
+                CONF_TYPE, default=defaults.get(CONF_TYPE, "washer")
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=APPLIANCE_TYPES,
+                    translation_key="appliance_type",
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            # Sorgenti: tutte opzionali. Senza potenza istantanea bastano
+            # il binary "in esecuzione" o lo stato testuale.
+            _optional(CONF_RUNNING_ENTITY, defaults): _entity("binary_sensor"),
+            _optional(CONF_STATE_ENTITY, defaults): _entity("sensor"),
+            _optional(CONF_ENERGY_ENTITY, defaults): _entity("sensor"),
+            _optional(CONF_FINISH_ENTITY, defaults): _entity("sensor"),
+            # Card: anello con percentuale e immagine elettrodomestico.
+            _optional(CONF_PROGRESS_ENTITY, defaults): _entity("sensor"),
+            _optional(CONF_IMAGE_URL, defaults): selector.TextSelector(),
+            _optional(CONF_DOOR_ENTITY, defaults): _entity("binary_sensor"),
+            _optional(CONF_POWER_ENTITY, defaults): _entity("sensor"),
+            _optional(CONF_RUNNING_VALUES, defaults): selector.TextSelector(),
+            # Comandi (opzionali): button o switch. La lista libera di
+            # controllo/programmazione accetta select/switch/number/button
+            # e gli helper input_*; la card li renderizza per dominio.
+            _optional(CONF_START_ENTITY, defaults): _entity(["button", "switch"]),
+            _optional(CONF_PAUSE_ENTITY, defaults): _entity(["button", "switch"]),
+            _optional(CONF_STOP_ENTITY, defaults): _entity(["button", "switch"]),
+            _optional(CONF_CONTROL_ENTITIES, defaults): _entity(
+                CONTROL_DOMAINS, multiple=True
+            ),
+            _optional(CONF_REMOTE_CONTROL_ENTITY, defaults): _entity(
+                "binary_sensor"
+            ),
+            vol.Required(
+                CONF_POWER_START,
+                default=defaults.get(CONF_POWER_START, DEFAULT_POWER_START_W),
+            ): _number(0, 5000, "W"),
+            vol.Required(
+                CONF_POWER_END,
+                default=defaults.get(CONF_POWER_END, DEFAULT_POWER_END_W),
+            ): _number(0, 5000, "W"),
+            vol.Required(
+                CONF_FINISH_DELAY,
+                default=defaults.get(
+                    CONF_FINISH_DELAY, DEFAULT_FINISH_DELAY_MINUTES
+                ),
+            ): _number(0, 120, "min"),
+            vol.Required(
+                CONF_MIN_CYCLE,
+                default=defaults.get(CONF_MIN_CYCLE, DEFAULT_MIN_CYCLE_MINUTES),
+            ): _number(0, 120, "min"),
+            # Notifiche: avvio e fine ciclo separati (notify_enabled e' il
+            # vecchio nome del toggle fine ciclo, tenuto per compatibilita').
+            vol.Required(
+                CONF_NOTIFY_START,
+                default=defaults.get(CONF_NOTIFY_START, False),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_NOTIFY_FINISH,
+                default=defaults.get(
+                    CONF_NOTIFY_FINISH,
+                    defaults.get(CONF_NOTIFY_ENABLED, False),
+                ),
+            ): selector.BooleanSelector(),
+            _optional(CONF_NOTIFY_SERVICE, defaults): selector.TextSelector(),
+            # Mancanza prodotti: lista libera (detersivo, ammorbidente,
+            # sale, brillantante...). binary_sensor on = allarme; sensor
+            # testuale/numerico secondo i valori di allarme.
+            _optional(CONF_PRODUCT_ENTITIES, defaults): _entity(
+                ["binary_sensor", "sensor"], multiple=True
+            ),
+            _optional(
+                CONF_PRODUCT_ALARM_VALUES, defaults
+            ): selector.TextSelector(),
+            vol.Required(
+                CONF_PRODUCT_REMINDER,
+                default=defaults.get(CONF_PRODUCT_REMINDER, False),
+            ): selector.BooleanSelector(),
+            # Manutenzione/machine care: lista libera separata dai prodotti
+            # (testi ed eventi distinti). Countdown numerico in allarme
+            # quando scende alla soglia o sotto.
+            _optional(CONF_MAINTENANCE_ENTITIES, defaults): _entity(
+                ["binary_sensor", "sensor"], multiple=True
+            ),
+            vol.Required(
+                CONF_MAINTENANCE_THRESHOLD,
+                default=defaults.get(
+                    CONF_MAINTENANCE_THRESHOLD, DEFAULT_MAINTENANCE_THRESHOLD
+                ),
+            ): _number(0, 100, "cicli"),
+            _optional(
+                CONF_MAINTENANCE_ALARM_VALUES, defaults
+            ): selector.TextSelector(),
+        }
+    )
+
+
+def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
+    return {
+        k: v
+        for k, v in user_input.items()
+        if v not in (None, "", [])
+    }
+
+
+class ApplianceMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+    """Aggiunge un elettrodomestico; ripetibile per gli altri."""
+
+    VERSION = 1
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = _clean(user_input)
+            if not any(
+                data.get(key)
+                for key in (CONF_RUNNING_ENTITY, CONF_STATE_ENTITY, CONF_POWER_ENTITY)
+            ):
+                errors["base"] = "no_source"
+            else:
+                return self.async_create_entry(
+                    title=data[CONF_NAME], data=data
+                )
+        return self.async_show_form(
+            step_id="user",
+            data_schema=build_schema(user_input or {}),
+            errors=errors,
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: config_entries.ConfigEntry,
+    ) -> config_entries.OptionsFlow:
+        return ApplianceMonitorOptionsFlow(config_entry)
+
+
+class ApplianceMonitorOptionsFlow(config_entries.OptionsFlow):
+    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+        self._entry = config_entry
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        if user_input is not None:
+            return self.async_create_entry(title="", data=_clean(user_input))
+        defaults = {**self._entry.data, **self._entry.options}
+        return self.async_show_form(
+            step_id="init", data_schema=build_schema(defaults)
+        )

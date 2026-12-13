@@ -1,0 +1,506 @@
+"""Coordinator: ascolta le entita' sorgente e alimenta la CycleTracker."""
+
+from __future__ import annotations
+
+import logging
+import re
+import unicodedata
+from collections.abc import Callable
+from datetime import timedelta
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_CONTROL_ENTITIES,
+    CONF_DOOR_ENTITY,
+    CONF_ENERGY_ENTITY,
+    CONF_FINISH_DELAY,
+    CONF_FINISH_ENTITY,
+    CONF_MAINTENANCE_ALARM_VALUES,
+    CONF_MAINTENANCE_ENTITIES,
+    CONF_MAINTENANCE_THRESHOLD,
+    CONF_MIN_CYCLE,
+    CONF_NAME,
+    CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_FINISH,
+    CONF_NOTIFY_SERVICE,
+    CONF_NOTIFY_START,
+    CONF_PRODUCT_ALARM_VALUES,
+    CONF_PRODUCT_ENTITIES,
+    CONF_PRODUCT_REMINDER,
+    CONF_POWER_END,
+    CONF_POWER_ENTITY,
+    CONF_IMAGE_URL,
+    CONF_PAUSE_ENTITY,
+    CONF_POWER_START,
+    CONF_PROGRESS_ENTITY,
+    CONF_REMOTE_CONTROL_ENTITY,
+    CONF_RUNNING_ENTITY,
+    CONF_RUNNING_VALUES,
+    CONF_START_ENTITY,
+    CONF_STATE_ENTITY,
+    CONF_STOP_ENTITY,
+    CONF_TYPE,
+    DEFAULT_FINISH_DELAY_MINUTES,
+    DEFAULT_MAINTENANCE_ALARM_VALUES,
+    DEFAULT_MAINTENANCE_THRESHOLD,
+    DEFAULT_MIN_CYCLE_MINUTES,
+    DEFAULT_POWER_END_W,
+    DEFAULT_POWER_START_W,
+    DEFAULT_PRODUCT_ALARM_VALUES,
+    DEFAULT_RUNNING_VALUES,
+    DOMAIN,
+    EVENT_CYCLE_FINISHED,
+    EVENT_CYCLE_STARTED,
+    EVENT_MAINTENANCE_DUE,
+    EVENT_PRODUCT_LOW,
+)
+from .cycle import (
+    EVENT_FINISHED,
+    EVENT_STARTED,
+    CycleTracker,
+    ProductAlarmTracker,
+    combine_signals,
+    maintenance_alarm_state,
+    parse_float,
+    product_alarm_state,
+    signal_from_binary,
+    signal_from_power,
+    signal_from_text,
+)
+
+_LOGGER = logging.getLogger(__name__)
+STORAGE_VERSION = 1
+
+
+def slugify(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+    return slug or "elettrodomestico"
+
+
+class ApplianceCoordinator:
+    """Stato di un singolo elettrodomestico."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        cfg = {**entry.data, **entry.options}
+        self.cfg = cfg
+        self.name: str = cfg.get(CONF_NAME) or entry.title
+        self.appliance_type: str = cfg.get(CONF_TYPE, "generic")
+        self.slug = slugify(self.name)
+        self.tracker = CycleTracker(
+            finish_delay_s=float(
+                cfg.get(CONF_FINISH_DELAY, DEFAULT_FINISH_DELAY_MINUTES)
+            )
+            * 60,
+            min_cycle_s=float(cfg.get(CONF_MIN_CYCLE, DEFAULT_MIN_CYCLE_MINUTES))
+            * 60,
+        )
+        self._store: Store = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
+        )
+        self.products = ProductAlarmTracker()
+        self.maintenance = ProductAlarmTracker()
+        self._listeners: list[Callable[[], None]] = []
+        self._unsub: list[Callable[[], None]] = []
+
+    # -- configurazione --------------------------------------------------
+    def _entity(self, key: str) -> str | None:
+        value = self.cfg.get(key)
+        return value or None
+
+    @property
+    def energy_configured(self) -> bool:
+        return bool(self._entity(CONF_ENERGY_ENTITY))
+
+    @property
+    def finish_configured(self) -> bool:
+        return bool(self._entity(CONF_FINISH_ENTITY))
+
+    @property
+    def command_config(self) -> dict:
+        """Entita' di comando/programmazione configurate, per la card."""
+        cfg: dict = {}
+        for key in (
+            CONF_START_ENTITY,
+            CONF_PAUSE_ENTITY,
+            CONF_STOP_ENTITY,
+            CONF_REMOTE_CONTROL_ENTITY,
+        ):
+            if self._entity(key):
+                cfg[key] = self._entity(key)
+        controls = self.cfg.get(CONF_CONTROL_ENTITIES) or []
+        if isinstance(controls, str):
+            controls = [controls]
+        cfg[CONF_CONTROL_ENTITIES] = [c for c in controls if c]
+        return cfg
+
+    @property
+    def display_config(self) -> dict:
+        """Avanzamento e immagine per la card (anello percentuale)."""
+        cfg: dict = {}
+        if self._entity(CONF_PROGRESS_ENTITY):
+            cfg[CONF_PROGRESS_ENTITY] = self._entity(CONF_PROGRESS_ENTITY)
+        image = (self.cfg.get(CONF_IMAGE_URL) or "").strip()
+        if image:
+            cfg[CONF_IMAGE_URL] = image
+        return cfg
+
+    @property
+    def product_entities(self) -> list[str]:
+        raw = self.cfg.get(CONF_PRODUCT_ENTITIES) or []
+        if isinstance(raw, str):
+            raw = [raw]
+        return [e for e in raw if e]
+
+    @property
+    def maintenance_entities(self) -> list[str]:
+        raw = self.cfg.get(CONF_MAINTENANCE_ENTITIES) or []
+        if isinstance(raw, str):
+            raw = [raw]
+        return [e for e in raw if e]
+
+    def _maintenance_alarm_values(self) -> list[str]:
+        raw = self.cfg.get(CONF_MAINTENANCE_ALARM_VALUES)
+        if isinstance(raw, str) and raw.strip():
+            return [v.strip() for v in raw.split(",") if v.strip()]
+        if isinstance(raw, list) and raw:
+            return raw
+        return DEFAULT_MAINTENANCE_ALARM_VALUES
+
+    def _product_alarm_values(self) -> list[str]:
+        raw = self.cfg.get(CONF_PRODUCT_ALARM_VALUES)
+        if isinstance(raw, str) and raw.strip():
+            return [v.strip() for v in raw.split(",") if v.strip()]
+        if isinstance(raw, list) and raw:
+            return raw
+        return DEFAULT_PRODUCT_ALARM_VALUES
+
+    def _running_values(self) -> list[str]:
+        raw = self.cfg.get(CONF_RUNNING_VALUES)
+        if isinstance(raw, str) and raw.strip():
+            return [v.strip() for v in raw.split(",") if v.strip()]
+        if isinstance(raw, list) and raw:
+            return raw
+        return DEFAULT_RUNNING_VALUES
+
+    # -- ciclo di vita ---------------------------------------------------
+    async def async_start(self) -> None:
+        stored = await self._store.async_load() or {}
+        # Formato attuale {"tracker": ..., "products": ...}; il vecchio
+        # formato piatto (solo tracker) resta leggibile.
+        tracker_data = stored.get("tracker", stored)
+        self.tracker = CycleTracker.from_dict(
+            tracker_data,
+            finish_delay_s=self.tracker.finish_delay_s,
+            min_cycle_s=self.tracker.min_cycle_s,
+        )
+        self.products = ProductAlarmTracker.from_dict(stored.get("products"))
+        self.maintenance = ProductAlarmTracker.from_dict(
+            stored.get("maintenance")
+        )
+        watched = [
+            self._entity(key)
+            for key in (
+                CONF_RUNNING_ENTITY,
+                CONF_STATE_ENTITY,
+                CONF_POWER_ENTITY,
+                CONF_ENERGY_ENTITY,
+                CONF_DOOR_ENTITY,
+                CONF_FINISH_ENTITY,
+                CONF_PROGRESS_ENTITY,
+                CONF_REMOTE_CONTROL_ENTITY,
+            )
+        ]
+        watched = [e for e in watched if e]
+        watched += [e for e in self.product_entities if e not in watched]
+        watched += [e for e in self.maintenance_entities if e not in watched]
+        if watched:
+            self._unsub.append(
+                async_track_state_change_event(
+                    self.hass, watched, self._handle_state_change
+                )
+            )
+        self._unsub.append(
+            async_track_time_interval(
+                self.hass, self._handle_tick, timedelta(seconds=30)
+            )
+        )
+        # Seed prodotti: un allarme gia' presente non notifica.
+        for entity_id in self.product_entities:
+            self._evaluate_product(entity_id, seed=True)
+        for entity_id in self.maintenance_entities:
+            self._evaluate_maintenance(entity_id, seed=True)
+        # Valutazione iniziale (es. ciclo gia' in corso all'avvio di HA).
+        self._evaluate()
+
+    async def async_stop(self) -> None:
+        for unsub in self._unsub:
+            unsub()
+        self._unsub.clear()
+
+    def async_add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(listener)
+
+        def _remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return _remove
+
+    @callback
+    def _notify_listeners(self) -> None:
+        for listener in list(self._listeners):
+            listener()
+
+    # -- lettura sorgenti ------------------------------------------------
+    def _state_of(self, key: str) -> str | None:
+        entity_id = self._entity(key)
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        return state.state if state else None
+
+    def _energy_kwh(self) -> float | None:
+        return parse_float(self._state_of(CONF_ENERGY_ENTITY))
+
+    def _signal(self) -> bool | None:
+        # Priorita': binary in esecuzione > stato testuale > potenza.
+        # La potenza istantanea NON e' richiesta (Luca non ce l'ha).
+        return combine_signals(
+            signal_from_binary(self._state_of(CONF_RUNNING_ENTITY)),
+            signal_from_text(
+                self._state_of(CONF_STATE_ENTITY), self._running_values()
+            ),
+            signal_from_power(
+                parse_float(self._state_of(CONF_POWER_ENTITY)),
+                float(self.cfg.get(CONF_POWER_START, DEFAULT_POWER_START_W)),
+                float(self.cfg.get(CONF_POWER_END, DEFAULT_POWER_END_W)),
+            ),
+        )
+
+    # -- eventi ----------------------------------------------------------
+    @callback
+    def _handle_state_change(self, event: Event) -> None:
+        entity_id = event.data.get("entity_id")
+        new_state = event.data.get("new_state")
+        if (
+            entity_id == self._entity(CONF_DOOR_ENTITY)
+            and new_state is not None
+            and new_state.state == "on"
+            and self.tracker.mark_emptied()
+        ):
+            self._persist()
+            self._notify_listeners()
+            return
+        if entity_id in self.product_entities:
+            self._evaluate_product(entity_id)
+        if entity_id in self.maintenance_entities:
+            self._evaluate_maintenance(entity_id)
+        self._evaluate()
+
+    @callback
+    def _handle_tick(self, _now) -> None:
+        now = dt_util.utcnow().timestamp()
+        events = self.tracker.tick(now, self._energy_kwh())
+        self._after_events(events)
+        if self.cfg.get(CONF_PRODUCT_REMINDER):
+            due_products = self.products.reminders_due(now)
+            due_maintenance = self.maintenance.reminders_due(now)
+            if due_products or due_maintenance:
+                self._persist()
+                for entity_id in due_products:
+                    self.hass.async_create_task(
+                        self._async_notify_product(entity_id, reminder=True)
+                    )
+                for entity_id in due_maintenance:
+                    self.hass.async_create_task(
+                        self._async_notify_maintenance(entity_id, reminder=True)
+                    )
+
+    def _evaluate(self) -> None:
+        events = self.tracker.update(
+            self._signal(), dt_util.utcnow().timestamp(), self._energy_kwh()
+        )
+        self._after_events(events)
+
+    def _after_events(self, events: list[str]) -> None:
+        if events:
+            self._persist()
+            if EVENT_STARTED in events:
+                self.hass.bus.async_fire(
+                    EVENT_CYCLE_STARTED,
+    EVENT_MAINTENANCE_DUE, self._event_data()
+                )
+                if self.cfg.get(CONF_NOTIFY_START):
+                    self.hass.async_create_task(self._async_notify_started())
+            if EVENT_FINISHED in events:
+                self.hass.bus.async_fire(
+                    EVENT_CYCLE_FINISHED,
+                    self._event_data(
+                        duration_s=self.tracker.last_cycle_duration_s,
+                        energy_kwh=self.tracker.last_cycle_energy_kwh,
+                        total_cycles=self.tracker.total_cycles,
+                    ),
+                )
+                if self._notify_finish_enabled():
+                    self.hass.async_create_task(self._async_notify_finished())
+        self._notify_listeners()
+
+    def _event_data(self, **extra) -> dict:
+        return {
+            "name": self.name,
+            "appliance_type": self.appliance_type,
+            "entry_id": self.entry.entry_id,
+            **extra,
+        }
+
+    def _notify_finish_enabled(self) -> bool:
+        if CONF_NOTIFY_FINISH in self.cfg:
+            return bool(self.cfg.get(CONF_NOTIFY_FINISH))
+        return bool(self.cfg.get(CONF_NOTIFY_ENABLED))  # legacy
+
+    def mark_emptied(self) -> None:
+        if self.tracker.mark_emptied():
+            self._persist()
+            self._notify_listeners()
+
+    def _persist(self) -> None:
+        self.hass.async_create_task(
+            self._store.async_save(
+                {
+                    "tracker": self.tracker.to_dict(),
+                    "products": self.products.to_dict(),
+                    "maintenance": self.maintenance.to_dict(),
+                }
+            )
+        )
+
+    async def _async_notify(self, message: str) -> None:
+        service = (self.cfg.get(CONF_NOTIFY_SERVICE) or "").strip()
+        if "." not in service:
+            return
+        domain, _, name = service.partition(".")
+        try:
+            await self.hass.services.async_call(
+                domain,
+                name,
+                {"title": self.name, "message": message},
+                blocking=False,
+            )
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Notifica fallita per %s", self.name)
+
+    async def _async_notify_started(self) -> None:
+        message = f"{self.name}: ciclo avviato."
+        finish = self._state_of(CONF_FINISH_ENTITY)
+        if finish and finish not in ("unavailable", "unknown"):
+            message += f" Fine stimata: {finish}."
+        await self._async_notify(message)
+
+    async def _async_notify_finished(self) -> None:
+        message = f"{self.name} ha finito il ciclo."
+        duration = self.tracker.last_cycle_duration_s
+        if duration:
+            minutes = round(duration / 60)
+            if minutes >= 60:
+                message += f" Durata: {minutes // 60}h {minutes % 60:02d}m."
+            else:
+                message += f" Durata: {minutes} min."
+        energy = self.tracker.last_cycle_energy_kwh
+        if energy is not None:
+            message += f" Energia usata: {energy:.2f} kWh."
+        await self._async_notify(message)
+
+    # -- mancanza prodotti -----------------------------------------------
+    def _evaluate_product(self, entity_id: str, seed: bool = False) -> None:
+        state = self.hass.states.get(entity_id)
+        alarm = product_alarm_state(
+            state.state if state else None,
+            entity_id.split(".")[0],
+            self._product_alarm_values(),
+        )
+        now = dt_util.utcnow().timestamp()
+        if self.products.update(entity_id, alarm, now, seed=seed):
+            self._persist()
+            self.hass.bus.async_fire(
+                EVENT_PRODUCT_LOW,
+                self._event_data(
+                    entity_id=entity_id,
+                    friendly_name=self._friendly_name(entity_id),
+                ),
+            )
+            self.hass.async_create_task(self._async_notify_product(entity_id))
+        elif seed:
+            self._persist()
+
+    def _friendly_name(self, entity_id: str) -> str:
+        state = self.hass.states.get(entity_id)
+        if state and state.attributes.get("friendly_name"):
+            return str(state.attributes["friendly_name"])
+        return entity_id
+
+    async def _async_notify_product(
+        self, entity_id: str, reminder: bool = False
+    ) -> None:
+        friendly = self._friendly_name(entity_id)
+        if friendly.lower().startswith(self.name.lower()):
+            message = friendly
+        else:
+            message = f"{self.name}: {friendly}"
+        if reminder:
+            message += " (promemoria: prodotto ancora da rabboccare)"
+        await self._async_notify(message)
+
+    # -- manutenzione / machine care --------------------------------------
+    def _evaluate_maintenance(
+        self, entity_id: str, seed: bool = False
+    ) -> None:
+        state = self.hass.states.get(entity_id)
+        alarm = maintenance_alarm_state(
+            state.state if state else None,
+            entity_id.split(".")[0],
+            float(
+                self.cfg.get(
+                    CONF_MAINTENANCE_THRESHOLD, DEFAULT_MAINTENANCE_THRESHOLD
+                )
+            ),
+            self._maintenance_alarm_values(),
+        )
+        now = dt_util.utcnow().timestamp()
+        if self.maintenance.update(entity_id, alarm, now, seed=seed):
+            self._persist()
+            self.hass.bus.async_fire(
+                EVENT_MAINTENANCE_DUE,
+                self._event_data(
+                    entity_id=entity_id,
+                    friendly_name=self._friendly_name(entity_id),
+                ),
+            )
+            self.hass.async_create_task(
+                self._async_notify_maintenance(entity_id)
+            )
+        elif seed:
+            self._persist()
+
+    async def _async_notify_maintenance(
+        self, entity_id: str, reminder: bool = False
+    ) -> None:
+        friendly = self._friendly_name(entity_id)
+        if friendly.lower().startswith(self.name.lower()):
+            message = friendly
+        else:
+            message = f"{self.name}: {friendly}"
+        message += " — manutenzione necessaria"
+        if reminder:
+            message += " (promemoria)"
+        await self._async_notify(message)

@@ -1,0 +1,136 @@
+"""Costanti per Appliance Monitor."""
+
+DOMAIN = "appliance_monitor"
+VERSION = "0.1.0"
+
+CONF_TYPE = "appliance_type"
+CONF_NAME = "name"
+CONF_POWER_ENTITY = "power_entity"
+CONF_ENERGY_ENTITY = "energy_entity"
+CONF_RUNNING_ENTITY = "running_entity"
+CONF_STATE_ENTITY = "state_entity"
+CONF_FINISH_ENTITY = "finish_entity"
+CONF_PROGRESS_ENTITY = "progress_entity"
+CONF_IMAGE_URL = "image_url"
+CONF_DOOR_ENTITY = "door_entity"
+CONF_RUNNING_VALUES = "running_values"
+CONF_POWER_START = "power_start_w"
+CONF_POWER_END = "power_end_w"
+CONF_FINISH_DELAY = "finish_delay_minutes"
+CONF_MIN_CYCLE = "min_cycle_minutes"
+CONF_NOTIFY_ENABLED = "notify_enabled"  # legacy: equivale a notify_finish
+CONF_NOTIFY_START = "notify_start"
+CONF_NOTIFY_FINISH = "notify_finish"
+CONF_NOTIFY_SERVICE = "notify_service"
+CONF_PRODUCT_ENTITIES = "product_entities"
+CONF_PRODUCT_ALARM_VALUES = "product_alarm_values"
+CONF_PRODUCT_REMINDER = "product_reminder_24h"
+CONF_MAINTENANCE_ENTITIES = "maintenance_entities"
+CONF_MAINTENANCE_THRESHOLD = "maintenance_threshold"
+CONF_MAINTENANCE_ALARM_VALUES = "maintenance_alarm_values"
+CONF_START_ENTITY = "start_entity"
+CONF_PAUSE_ENTITY = "pause_entity"
+CONF_STOP_ENTITY = "stop_entity"
+CONF_CONTROL_ENTITIES = "control_entities"
+CONF_REMOTE_CONTROL_ENTITY = "remote_control_entity"
+
+# Domini accettati nella lista libera di entita' di controllo/programmazione.
+CONTROL_DOMAINS = [
+    "select",
+    "switch",
+    "number",
+    "button",
+    "input_select",
+    "input_boolean",
+    "input_number",
+]
+
+APPLIANCE_TYPES = [
+    "washer",
+    "dryer",
+    "dishwasher",
+    "oven",
+    "fridge",
+    "microwave",
+    "generic",
+]
+
+TYPE_ICONS = {
+    "washer": "mdi:washing-machine",
+    "dryer": "mdi:tumble-dryer",
+    "dishwasher": "mdi:dishwasher",
+    "oven": "mdi:stove",
+    "fridge": "mdi:fridge",
+    "microwave": "mdi:microwave",
+    "generic": "mdi:power-plug",
+}
+
+# Valori di stato testuale considerati "in funzione" (confronto in minuscolo,
+# sottostringa). Coprono SmartThings Samsung, LG ThinQ, Home Connect e
+# sensori template in italiano/inglese.
+DEFAULT_RUNNING_VALUES = [
+    "run",
+    "wash",
+    "dry",
+    "rinse",
+    "spin",
+    "heat",
+    "cool",
+    "cook",
+    "preheat",
+    "active",
+    "pause",
+    "in funzione",
+    "lavaggio",
+    "asciugatura",
+    "risciacquo",
+    "centrifuga",
+    "riscaldamento",
+    "raffreddamento",
+    "cottura",
+    "pausa",
+]
+
+DEFAULT_POWER_START_W = 10.0
+DEFAULT_POWER_END_W = 3.0
+DEFAULT_FINISH_DELAY_MINUTES = 2.0
+DEFAULT_MIN_CYCLE_MINUTES = 1.0
+
+STATE_OFF = "off"
+STATE_RUNNING = "running"
+STATE_FINISHED = "finished"
+
+# Valori di stato testuale considerati "prodotto da rabboccare"
+# (confronto per parola intera, case-insensitive; configurabili).
+DEFAULT_PRODUCT_ALARM_VALUES = [
+    "on",
+    "low",
+    "empty",
+    "refill",
+    "add",
+    "aggiungi",
+    "aggiungere",
+    "basso",
+    "bassa",
+    "vuoto",
+    "vuota",
+    "esaurito",
+    "esaurita",
+    "mancante",
+    "scarso",
+    "scarsa",
+]
+
+# Eventi sul bus HA per automazioni utente.
+EVENT_CYCLE_STARTED = "appliance_monitor_cycle_started"
+EVENT_CYCLE_FINISHED = "appliance_monitor_cycle_finished"
+EVENT_PRODUCT_LOW = "appliance_monitor_product_low"
+EVENT_MAINTENANCE_DUE = "appliance_monitor_maintenance_due"
+
+# Valori testuali "manutenzione dovuta" (parola intera, configurabili).
+DEFAULT_MAINTENANCE_ALARM_VALUES = [
+    "on", "due", "required", "necessaria", "necessario",
+    "reminder", "promemoria", "overdue", "scaduta", "scaduto",
+    "clean", "pulizia", "care", "manutenzione",
+]
+DEFAULT_MAINTENANCE_THRESHOLD = 0.0
