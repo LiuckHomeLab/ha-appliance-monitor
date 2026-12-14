@@ -110,12 +110,16 @@ aggiunto) puoi indicare, tutti opzionali:
   campo numerico per i number, pulsante per i button. Nessun nome o
   opzione è assunto: funziona con SmartThings, ThinQ, Home Connect o
   helper propri;
-- **sensore abilitazione controllo remoto** (`binary_sensor`, opzionale):
-  se configurato e non attivo, la card mostra solo il monitoraggio:
-  comandi e programmazione non compaiono affatto, senza avvisi né
-  pulsanti disabilitati. Quando torna attivo, ricompaiono. Per Samsung
-  è lo Smart Control, es. `binary_sensor.lavatrice_smart_control`:
-  senza, le entità di comando esistono ma la macchina non risponde.
+- **abilitazione controllo remoto** (`binary_sensor` o `switch`,
+  opzionale): se configurata e non attiva (`off`/`unavailable`), la card
+  mostra solo il monitoraggio: comandi e programmazione non compaiono
+  affatto, senza avvisi né pulsanti disabilitati; info e chip restano
+  visibili. Quando torna attiva (`on`), ricompaiono. Per Samsung è lo
+  Smart Control, es. `binary_sensor.lavatrice_smart_control`: senza, le
+  entità di comando esistono ma la macchina non risponde. Per la
+  lavastoviglie Home Connect puoi usare lo switch di alimentazione,
+  es. `switch.cucina_lavastoviglie_alimentazione`: finché è spento, la
+  programmazione non è disponibile.
 
 Esempio lavatrice Samsung (asciugatrice analoga):
 
@@ -233,9 +237,11 @@ Optional control from the card: configure start/pause/stop command
 entities (`button` or `switch`; stop asks for confirmation) and a free
 list of programming entities (`select`/`switch`/`number`/`button`/
 `input_*`), rendered per domain in an expandable "Programming" section.
-An optional remote-control enable `binary_sensor` (e.g. Samsung Smart
-Control) hides commands and programming entirely while not active,
-leaving monitoring only; they reappear when it turns on.
+An optional remote-control enable entity (`binary_sensor` or `switch`,
+e.g. Samsung Smart Control or a Home Connect dishwasher power switch)
+hides commands and programming entirely while not `on`, leaving
+monitoring only (info/chips stay visible); they reappear when it
+turns on.
 
 Notifications: separate toggles for cycle start and cycle end (with
 duration/energy when available) plus a free list of low-product sensors

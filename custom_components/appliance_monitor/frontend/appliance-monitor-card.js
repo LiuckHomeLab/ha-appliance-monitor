@@ -290,8 +290,12 @@ class ApplianceMonitorCard extends HTMLElement {
     const remoteOff=!!remoteId&&this._hass.states[remoteId]?.state!=="on";
     if(remoteOff) this._confirmStop=false;
     const hasCommands=!remoteOff&&!!(attrs.start_entity||attrs.pause_entity||attrs.stop_entity);
-    const controls=!remoteOff&&Array.isArray(attrs.control_entities)
+    const allControls=Array.isArray(attrs.control_entities)
       ?attrs.control_entities.filter(Boolean):[];
+    // Remote off: comandi/programmazione nascosti, ma il toggle che
+    // riaccende il controllo (es. alimentazione) resta visibile.
+    const controls=remoteOff
+      ?allControls.filter(id=>id===remoteId):allControls;
     const act=(id,kind,label,sym,enabled,cls="")=>id
       ?`<button class="am-action ${cls}" id="am-${kind}" ${enabled?"":"disabled"}><span>${sym}</span>${label}</button>`:"";
     const alarmIds=new Set([

@@ -121,8 +121,12 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
             _optional(CONF_CONTROL_ENTITIES, defaults): _entity(
                 CONTROL_DOMAINS, multiple=True
             ),
+            # Abilitazione controllo: binary_sensor (Smart Control) o
+            # switch (es. alimentazione lavastoviglie Home Connect):
+            # on = comandi/programmazione visibili, altrimenti solo
+            # monitoraggio (info/chip restano).
             _optional(CONF_REMOTE_CONTROL_ENTITY, defaults): _entity(
-                "binary_sensor"
+                ["binary_sensor", "switch"]
             ),
             # Entita' informative per la card: metriche (sensor/select/
             # number) e chip (binary_sensor/switch), sempre visibili
