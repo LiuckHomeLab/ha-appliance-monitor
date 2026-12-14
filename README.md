@@ -241,7 +241,8 @@ An optional remote-control enable entity (`binary_sensor` or `switch`,
 e.g. Samsung Smart Control or a Home Connect dishwasher power switch)
 hides commands and programming entirely while not `on`, leaving
 monitoring only (info/chips stay visible); they reappear when it
-turns on.
+turns on. The Programming section is also hidden while a cycle is
+running.
 
 Notifications: separate toggles for cycle start and cycle end (with
 duration/energy when available) plus a free list of low-product sensors
@@ -249,7 +250,8 @@ duration/energy when available) plus a free list of low-product sensors
 values, or numeric <= 0), notified only on the transition into alarm,
 with an optional 24h reminder, plus a separate free list of
 maintenance/machine-care sensors (binary on, alarm text, or a numeric
-cycles-left countdown at/below a configurable threshold). All use one
+cycles-left countdown at/below a configurable threshold). Notification titles always start with a standard icon (▶️ start,
+✅ finish, ⚠️ low product, 🔧 maintenance). All use one
 configurable notify service;
 leave it empty to get only the `appliance_monitor_cycle_started` /
 `_finished` / `_product_low` / `_maintenance_due` events for your own automations. Disable

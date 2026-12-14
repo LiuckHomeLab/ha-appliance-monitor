@@ -425,7 +425,7 @@ class ApplianceCoordinator:
             )
         )
 
-    async def _async_notify(self, message: str) -> None:
+    async def _async_notify(self, icon: str, message: str) -> None:
         service = (self.cfg.get(CONF_NOTIFY_SERVICE) or "").strip()
         if "." not in service:
             return
@@ -434,7 +434,7 @@ class ApplianceCoordinator:
             await self.hass.services.async_call(
                 domain,
                 name,
-                {"title": self.name, "message": message},
+                {"title": f"{icon} {self.name}", "message": message},
                 blocking=False,
             )
         except Exception:  # noqa: BLE001
@@ -445,7 +445,7 @@ class ApplianceCoordinator:
         finish = self._state_of(CONF_FINISH_ENTITY)
         if finish and finish not in ("unavailable", "unknown"):
             message += f" Fine stimata: {finish}."
-        await self._async_notify(message)
+        await self._async_notify("▶️", message)
 
     async def _async_notify_finished(self) -> None:
         message = f"{self.name} ha finito il ciclo."
@@ -459,7 +459,7 @@ class ApplianceCoordinator:
         energy = self.tracker.last_cycle_energy_kwh
         if energy is not None:
             message += f" Energia usata: {energy:.2f} kWh."
-        await self._async_notify(message)
+        await self._async_notify("✅", message)
 
     # -- mancanza prodotti -----------------------------------------------
     def _evaluate_product(self, entity_id: str, seed: bool = False) -> None:
@@ -499,7 +499,7 @@ class ApplianceCoordinator:
             message = f"{self.name}: {friendly}"
         if reminder:
             message += " (promemoria: prodotto ancora da rabboccare)"
-        await self._async_notify(message)
+        await self._async_notify("⚠️", message)
 
     # -- manutenzione / machine care --------------------------------------
     def _evaluate_maintenance(
@@ -543,4 +543,4 @@ class ApplianceCoordinator:
         message += " — manutenzione necessaria"
         if reminder:
             message += " (promemoria)"
-        await self._async_notify(message)
+        await self._async_notify("🔧", message)
