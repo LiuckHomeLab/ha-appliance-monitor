@@ -338,3 +338,32 @@ voce Casa. Alzando il valore sopra soglia per i minuti impostati
 (usa 0-1 minuti per provare) gli elettrodomestici pausabili in
 funzione vengono messi in pausa con notifica; riabbassandolo vengono
 ripresi.
+
+## Formattazione valori in card (v0.4.1)
+
+Le metriche informative e le etichette dei select di programmazione
+mostrano valori leggibili nella lingua di Home Assistant: tempo
+rimanente in minuti interi (es. `64 min`), nomi programma e fasi
+tradotti (es. `dishcare_dishwasher_program_auto2` → "Automatico",
+`mainwash` → "Lavaggio principale") e numeri con massimo un decimale
+(`45.0 %` → `45 %`). Cambia solo il testo mostrato: i valori inviati
+ai servizi restano quelli originali.
+
+### Previsioni Home Connect in consumi stimati
+
+I sensori "Previsione energia/acqua" di Home Connect espongono una
+percentuale rispetto a un consumo massimo di riferimento. Nella card
+elettrodomestici vengono convertiti in consumi stimati: etichette
+"Energia stimata" / "Acqua stimata", valori `≈X,XX kWh` e `≈X,X l`.
+Le basi (100%) sono configurabili nella config della card, con default
+ricavati dai valori dell'app Home Connect:
+
+```yaml
+type: custom:appliance-monitor-card
+entity: sensor.lavastoviglie_stato_2
+forecast_energy_base_kwh: 2.1   # default
+forecast_water_base_l: 21       # default
+```
+
+Altri sensori in percentuale (es. avanzamento programma) non vengono
+convertiti.

@@ -32,6 +32,91 @@ const TEXT = {
 const esc=(v)=>String(v??"").replace(/[&<>"']/g,
   (c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+/* Formattazione leggibile dei valori grezzi (Home Connect ecc.):
+ * nomi programma/fase tradotti, ore -> minuti, numeri max 1 decimale.
+ * Solo etichette mostrate: i valori inviati ai servizi restano originali. */
+const VALUE_LABELS={
+ it:{auto:"Automatico",eco50:"Eco 50°",intensive:"Intensivo",quick:"Rapido",
+  glass:"Bicchieri",pre_rinse:"Prelavaggio",prerinse:"Prelavaggio",
+  favorite:"Preferito",favourite:"Preferito",machine_care:"Cura macchina",
+  normal:"Normale",silent:"Silenzioso",half_load:"Mezzo carico",
+  mainwash:"Lavaggio principale",finalrinse:"Risciacquo finale",
+  drying:"Asciugatura",finished:"Terminato",inactive:"Inattivo",
+  ready:"Pronto",run:"In funzione",running:"In funzione",pause:"In pausa",
+  paused:"In pausa",delayedstart:"Avvio ritardato",
+  programfinished:"Programma terminato",ecoasdefault:"Eco predefinito"},
+ en:{auto:"Auto",eco50:"Eco 50°",intensive:"Intensive",quick:"Quick",
+  glass:"Glass",pre_rinse:"Pre-rinse",prerinse:"Pre-rinse",
+  favorite:"Favourite",favourite:"Favourite",machine_care:"Machine care",
+  normal:"Normal",silent:"Silent",half_load:"Half load",
+  mainwash:"Main wash",finalrinse:"Final rinse",drying:"Drying",
+  finished:"Finished",inactive:"Inactive",ready:"Ready",run:"Running",
+  running:"Running",pause:"Paused",paused:"Paused",
+  delayedstart:"Delayed start",programfinished:"Program finished",
+  ecoasdefault:"Eco default"},
+};
+function prettyValue(v,lang){
+  if(typeof v!=="string") return v;
+  if(!v||/\s/.test(v)||/^\d{4}-\d{2}-\d{2}/.test(v)) return v;
+  let key=v.toLowerCase();
+  const idx=key.lastIndexOf("_program_");
+  if(idx>=0) key=key.slice(idx+"_program_".length);
+  key=key.replace(/^(dishcare|laundrycare|oven)_(dishwasher|washer|dryer|oven)_/,"");
+  const labels=VALUE_LABELS[lang]||VALUE_LABELS.en;
+  if(labels[key]) return labels[key];
+  if(/^auto\d+$/.test(key)) return labels.auto;
+  const eco=key.match(/^eco(\d+)$/);
+  if(eco) return `Eco ${eco[1]}°`;
+  const clean=key.replace(/_/g," ");
+  return clean.charAt(0).toUpperCase()+clean.slice(1);
+}
+function formatNumber(v,lang){
+  const n=Math.round(Number(v)*10)/10;
+  const s=Number.isInteger(n)?String(n):n.toFixed(1);
+  return lang==="it"?s.replace(".",","):s;
+}
+function formatStateValue(state,unit,lang){
+  const num=Number(state);
+  if(state!==""&&state!=null&&!isNaN(num)&&/^-?\d+(\.\d+)?$/.test(String(state).trim())){
+    const u=(unit||"").toLowerCase();
+    if(["h","hr","hrs","hour","hours","ora","ore"].includes(u))
+      return `${Math.round(num*60)} min`;
+    if(["min","mins","minute","minutes","minuti"].includes(u))
+      return `${Math.round(num)} min`;
+    return unit?`${formatNumber(num,lang)} ${unit}`:formatNumber(num,lang);
+  }
+  const pretty=prettyValue(String(state),lang);
+  return unit?`${pretty} ${unit}`:pretty;
+}
+
+/* Previsioni Home Connect: percentuale rispetto a una base (100%),
+ * convertita in consumo stimato. Basi configurabili in card:
+ * forecast_energy_base_kwh (default 2.1), forecast_water_base_l (21). */
+function forecastConversion(id,friendly,state,unit,lang,config){
+  if(unit!=="%") return null;
+  const hay=`${id} ${friendly||""}`.toLowerCase();
+  if(!hay.includes("previsione")&&!hay.includes("forecast")) return null;
+  const pct=Number(state);
+  if(isNaN(pct)) return null;
+  const fmt=(v,dec)=>{
+    const r=Math.round(v*10**dec)/10**dec;
+    const str=r.toFixed(dec);
+    return lang==="it"?str.replace(".",","):str;
+  };
+  if(hay.includes("energia")||hay.includes("energy")){
+    const base=Number(config?.forecast_energy_base_kwh)||2.1;
+    return {label:lang==="it"?"Energia stimata":"Estimated energy",
+      value:`≈${fmt(pct/100*base,2)} kWh`};
+  }
+  if(hay.includes("acqua")||hay.includes("water")){
+    const base=Number(config?.forecast_water_base_l)||21;
+    return {label:lang==="it"?"Acqua stimata":"Estimated water",
+      value:`≈${fmt(pct/100*base,1)} l`};
+  }
+  return null;
+}
+const langOf=(hass)=>(hass?.language||"en").startsWith("it")?"it":"en";
+
 /* Illustrazioni dettagliate integrate, stesso stile per tutti i tipi:
  * gradiente corpo, vetro scuro, dettagli interni, animazioni in running. */
 function illustration(type, running, uid){
@@ -179,12 +264,15 @@ class ApplianceMonitorCard extends HTMLElement {
    * binary_sensor/switch = chip colorata. Sempre visibili. */
   _infoMetric(id,attrs){
     const st=this._hass.states[id];
-    const label=esc(this._friendly(id,attrs));
+    const friendly=this._friendly(id,attrs);
+    const label=esc(friendly);
     if(!st||st.state==="unavailable"||st.state==="unknown")
       return this._metric(label,"—");
     const unit=st.attributes?.unit_of_measurement;
-    const value=unit?`${st.state} ${unit}`:st.state;
-    return this._metric(label,value);
+    const lang=langOf(this._hass);
+    const fc=forecastConversion(id,friendly,st.state,unit,lang,this._config);
+    if(fc) return this._metric(esc(fc.label),fc.value);
+    return this._metric(label,formatStateValue(st.state,unit,lang));
   }
   _infoChip(id,attrs,t){
     const st=this._hass.states[id];
@@ -212,7 +300,7 @@ class ApplianceMonitorCard extends HTMLElement {
     let c="";
     if(domain==="select"||domain==="input_select"){
       c=`<select data-ctl="${esc(id)}">${(st.attributes.options||[]).map(o=>
-        `<option value="${esc(o)}" ${o===st.state?"selected":""}>${esc(o)}</option>`).join("")}</select>`;
+        `<option value="${esc(o)}" ${o===st.state?"selected":""}>${esc(prettyValue(o,langOf(this._hass)))}</option>`).join("")}</select>`;
     }else if(domain==="switch"||domain==="input_boolean"){
       c=`<button class="am-toggle ${st.state==="on"?"active":""}" data-ctl="${esc(id)}">
         <span>${name}</span><b>${st.state==="on"?"ON":"OFF"}</b></button>`;
@@ -225,7 +313,7 @@ class ApplianceMonitorCard extends HTMLElement {
         step="${a.step??1}" value="${esc(st.state)}">${unit}</span>`;
     }else if(domain==="button"){
       return `<div class="am-field wide"><button class="am-toggle" data-ctl="${esc(id)}"><span>${name}</span><b>▶</b></button></div>`;
-    }else c=`<span>${esc(st.state)}</span>`;
+    }else c=`<span>${esc(formatStateValue(st.state,st.attributes?.unit_of_measurement,langOf(this._hass)))}</span>`;
     return `<div class="am-field"><span>${name}</span>${c}</div>`;
   }
   _bindControls(){
@@ -578,7 +666,8 @@ class ApplianceClimateCard extends HTMLElement {
     if(!st||st.state==="unavailable"||st.state==="unknown")
       return this._metric(this._friendly(id),"—");
     const unit=st.attributes?.unit_of_measurement;
-    return this._metric(this._friendly(id),unit?`${st.state} ${unit}`:st.state);
+    return this._metric(this._friendly(id),
+      formatStateValue(st.state,unit,langOf(this._hass)));
   }
   _infoChip(id,t){
     const st=this._hass.states[id];
@@ -592,7 +681,7 @@ class ApplianceClimateCard extends HTMLElement {
     if(!Array.isArray(options)||options.length<2) return "";
     return `<div class="ac-field"><label>${esc(label)}</label>
       <select data-ac="${id}">${options.map(o=>
-        `<option value="${esc(o)}" ${o===current?"selected":""}>${esc(labels[o]||o)}</option>`).join("")}
+        `<option value="${esc(o)}" ${o===current?"selected":""}>${esc(labels[o]||prettyValue(o,langOf(this._hass)))}</option>`).join("")}
       </select></div>`;
   }
   _render(){
