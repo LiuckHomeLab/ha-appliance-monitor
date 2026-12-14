@@ -92,6 +92,35 @@ In configurazione (anche da **Configura**) puoi indicare:
   opzionale (percorso `/local/...` o URL); vuoto = illustrazione
   integrata, che ricompare anche se l'immagine non si carica.
 
+## Card climatizzatore inclusa
+
+```yaml
+type: custom:appliance-climate-card
+entity: climate.clima_piano_terra
+# title: Clima piano terra   # opzionale
+# info_entities:             # opzionali, metriche/chip
+#   - sensor.umidita
+#   - binary_sensor.finestra
+```
+
+Stesso stile delle card elettrodomestici: illustrazione split a
+sinistra con aria animata per modalità (raffreddamento blu, auto
+teal, deumidificazione azzurra con gocce, riscaldamento arancio,
+solo ventola grigia, spento senza aria), cerchio a destra con
+temperatura attuale e target regolabile con −/+ (passo
+`target_temp_step`, limiti min/max dell'entità), pill di stato,
+pulsanti modo etichettati con icone (solo i `hvac_modes`
+disponibili), select velocità ventola e oscillazione (solo se
+l'entità le espone), metriche modalità/ventola/oscillazione/target
+e chip. Le `info_entities` opzionali seguono la stessa regola
+delle card elettrodomestici: `sensor`/`select`/`number` metriche,
+`binary_sensor`/`switch` chip. Etichette italiano/inglese secondo
+la lingua di Home Assistant. Nessuna configurazione
+nell'integrazione: la card legge tutto dall'entità `climate.*` e
+usa i servizi `climate.set_hvac_mode`, `set_temperature`,
+`set_fan_mode`, `set_swing_mode`. Si registra da sola insieme
+all'altra card, nessuna risorsa da aggiungere a mano.
+
 ## Comandi e programmazione dalla card (opzionale)
 
 In configurazione (anche da **Configura** su un elettrodomestico già
@@ -221,6 +250,15 @@ With a **total energy (kWh)** sensor it computes current and last cycle
 energy. An optional door sensor auto-resets the "finished" state.
 Appliance types: washer, dryer, dishwasher, oven, fridge, microwave,
 generic. Add one appliance at a time via Settings → Devices & services.
+
+Included climate card: `custom:appliance-climate-card` with
+`entity: climate.<name>` (optional `title` and `info_entities`):
+split illustration with animated air per mode (cooling blue, auto
+teal, dehumidify light blue with drops, heating orange, fan-only
+grey), current/target temperature ring with −/+ buttons, status
+pill, labelled mode buttons (available `hvac_modes` only), fan and
+swing selects, metrics and chips. No integration configuration
+needed; it reads everything from the climate entity.
 
 Included Lovelace card: `custom:appliance-monitor-card` with
 `entity: sensor.<name>_stato` (state sensor): large appliance

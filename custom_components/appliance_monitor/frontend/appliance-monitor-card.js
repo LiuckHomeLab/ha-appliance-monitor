@@ -477,3 +477,318 @@ window.customCards.push({
   description: "Illustrazione grande, anello percentuale, metriche, comandi e programmazione.",
   preview: true,
 });
+
+/* Card climatizzatore - custom:appliance-climate-card
+ * Config: entity (climate.*), title opzionale,
+ * info_entities opzionali (metriche/chip come card elettrodomestici).
+ * Illustrazione split a sinistra con aria animata per modalita',
+ * cerchio temperatura attuale/target con -/+ a destra, pill stato,
+ * pulsanti modo, select ventola/oscillazione. */
+const CLIMATE_TEXT = {
+  it:{now:"ATTUALE",target:"TARGET",mode:"Modalità",fan:"Ventola",
+    swing:"Oscillazione",unavailable:"non disponibile",on:"attivo",
+    offState:"spento",
+    modes:{off:"Spento",fan_only:"Ventola",dry:"Deumid.",cool:"Freddo",
+      heat:"Caldo",auto:"Auto",heat_cool:"Auto"},
+    modeLong:{off:"Spento",fan_only:"Solo ventola",dry:"Deumidificazione",
+      cool:"Raffreddamento",heat:"Riscaldamento",auto:"Automatico",
+      heat_cool:"Automatico"},
+    fanModes:{auto:"Auto",low:"Bassa",medium:"Media",high:"Alta",
+      quiet:"Silenziosa",turbo:"Turbo",off:"Spenta",on:"Accesa"},
+    swingModes:{off:"Spenta",on:"Accesa",vertical:"Verticale",
+      horizontal:"Orizzontale",both:"Entrambe"}},
+  en:{now:"CURRENT",target:"TARGET",mode:"Mode",fan:"Fan",
+    swing:"Swing",unavailable:"unavailable",on:"on",offState:"off",
+    modes:{off:"Off",fan_only:"Fan",dry:"Dry",cool:"Cool",
+      heat:"Heat",auto:"Auto",heat_cool:"Auto"},
+    modeLong:{off:"Off",fan_only:"Fan only",dry:"Dehumidify",
+      cool:"Cooling",heat:"Heating",auto:"Automatic",
+      heat_cool:"Automatic"},
+    fanModes:{auto:"Auto",low:"Low",medium:"Medium",high:"High",
+      quiet:"Quiet",turbo:"Turbo",off:"Off",on:"On"},
+    swingModes:{off:"Off",on:"On",vertical:"Vertical",
+      horizontal:"Horizontal",both:"Both"}},
+};
+const CLIMATE_COLORS = {off:"#94a3b8",cool:"#3896f8",auto:"#2dd4bf",
+  heat_cool:"#2dd4bf",dry:"#38bdf8",heat:"#f97316",fan_only:"#94a3b8"};
+const CLIMATE_ICONS = {
+  off:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg>',
+  fan_only:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 10.5c.2-3 .9-5.5 3-6.5 1.9 1.6 1.4 5-1 6.7M13.4 13c2.8 1 5.2 2.4 5.6 4.7-2.1 1.4-5.2-.1-6.2-2.9M10.6 13c-2.8 1-5.2 2.4-5.6 4.7 2.1 1.4 5.2-.1 6.2-2.9M12 10.5c-.2-3-.9-5.5-3-6.5-1.9 1.6-1.4 5 1 6.7" transform="rotate(20 12 12)"/></svg>',
+  dry:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5c3.2 4.1 6 7.6 6 11a6 6 0 1 1-12 0c0-3.4 2.8-6.9 6-11z"/></svg>',
+  cool:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M12 3l-2.4 2.6M12 3l2.4 2.6M12 21l-2.4-2.6M12 21l2.4-2.6"/></svg>',
+  heat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 20v-7M7 9V4M12 20v-9M12 7V4M17 20v-7M17 9V4"/></svg>',
+  auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M21 3v4h-4"/></svg>',
+  heat_cool:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M21 3v4h-4"/></svg>',
+};
+function climateIllustration(mode, color, display, uid){
+  const active=mode!=="off";
+  const drops=mode==="dry"?`<g fill="#7dd3fc">
+      <path class="ac-drop" d="M86 142c4 5 6 8 6 11a6 6 0 1 1-12 0c0-3 2-6 6-11z"/>
+      <path class="ac-drop ac-d2" d="M134 152c3.4 4.3 5 6.8 5 9.4a5 5 0 1 1-10 0c0-2.6 1.6-5.1 5-9.4z"/>
+      <path class="ac-drop ac-d3" d="M62 166c3 3.8 4.4 6 4.4 8.2a4.4 4.4 0 1 1-8.8 0c0-2.2 1.4-4.4 4.4-8.2z"/></g>`:"";
+  const air=active?`<g fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round">
+      <path class="ac-air" d="M62 128q7 12 0 26q-6 12 1 24"/>
+      <path class="ac-air ac-a2" d="M110 128q7 12 0 26q-6 12 1 24"/>
+      <path class="ac-air ac-a3" d="M158 128q7 12 0 26q-6 12 1 24"/></g>
+      <g fill="${color}" opacity=".55"><circle cx="86" cy="150" r="3"/><circle cx="134" cy="166" r="2.5"/><circle cx="62" cy="188" r="2.5"/></g>${drops}`:"";
+  return `<svg viewBox="0 0 220 220" role="img" aria-label="Climatizzatore split">
+    <defs><linearGradient id="accab${uid}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbfdff"/><stop offset="1" stop-color="#cbd5e1"/></linearGradient></defs>
+    <rect x="14" y="34" width="192" height="74" rx="18" fill="url(#accab${uid})" stroke="#94a3b8" stroke-width="2"/>
+    <rect x="26" y="46" width="168" height="34" rx="10" fill="#e6edf4" stroke="#b3c0cf"/>
+    <g stroke="#b9c6d4" stroke-width="2"><path d="M38 54h144M38 63h144M38 72h144"/></g>
+    <rect x="26" y="88" width="168" height="12" rx="6" fill="${active?"#334155":"#aebccb"}"/>
+    <g stroke="#64748b" stroke-width="2"><path d="M44 88v12M74 88v12M104 88v12M134 88v12M164 88v12"/></g>
+    <rect x="150" y="52" width="34" height="17" rx="4" fill="#26384c"/>
+    <text x="167" y="64.5" text-anchor="middle" font-size="10" font-weight="600" fill="${active?color:"#7e93a8"}">${esc(display)}</text>
+    <circle cx="196" cy="60" r="3.5" fill="${active?"#4ade80":"#94a3b8"}"/>
+    <path d="M30 108h160" stroke="#8fa2b5" stroke-width="2" stroke-linecap="round"/>
+    ${air}
+  </svg>`;
+}
+
+class ApplianceClimateCard extends HTMLElement {
+  setConfig(config){
+    if(!config.entity) throw new Error("entity obbligatoria / required");
+    this._config=config;
+    this._uid=Math.random().toString(36).slice(2,8);
+  }
+  set hass(hass){ this._hass=hass; this._render(); }
+  getCardSize(){ return 6; }
+  static getConfigElement(){ return document.createElement("appliance-climate-card-editor"); }
+  static getStubConfig(hass){
+    const entity=Object.keys(hass.states).find(e=>e.startsWith("climate."));
+    return {entity:entity||""};
+  }
+  _call(service,data){ this._hass.callService("climate",service,data); }
+  _fmtTemp(v,lang){
+    if(v==null||isNaN(Number(v))) return "—";
+    const s=Number(v).toFixed(1);
+    return lang==="it"?s.replace(".",","):s;
+  }
+  _metric(label,value){
+    return value==null?"":`<div class="ac-metric"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
+  }
+  _friendly(id){
+    const st=this._hass.states[id];
+    return st?.attributes?.friendly_name||id;
+  }
+  _infoMetric(id){
+    const st=this._hass.states[id];
+    if(!st||st.state==="unavailable"||st.state==="unknown")
+      return this._metric(this._friendly(id),"—");
+    const unit=st.attributes?.unit_of_measurement;
+    return this._metric(this._friendly(id),unit?`${st.state} ${unit}`:st.state);
+  }
+  _infoChip(id,t){
+    const st=this._hass.states[id];
+    const label=esc(this._friendly(id));
+    if(!st||st.state==="unavailable"||st.state==="unknown")
+      return `<span class="ac-chip">○ ${label}</span>`;
+    const on=st.state==="on";
+    return `<span class="ac-chip ${on?"good":""}">${on?"●":"○"} ${label}: ${on?t.on:t.offState}</span>`;
+  }
+  _select(id,label,options,current,labels){
+    if(!Array.isArray(options)||options.length<2) return "";
+    return `<div class="ac-field"><label>${esc(label)}</label>
+      <select data-ac="${id}">${options.map(o=>
+        `<option value="${esc(o)}" ${o===current?"selected":""}>${esc(labels[o]||o)}</option>`).join("")}
+      </select></div>`;
+  }
+  _render(){
+    if(!this._hass||!this._config) return;
+    const lang=(this._hass.language||"en").startsWith("it")?"it":"en";
+    const t=CLIMATE_TEXT[lang];
+    const st=this._hass.states[this._config.entity];
+    if(!st){ this.innerHTML=`<ha-card><div style="padding:16px">Entità non trovata: ${esc(this._config.entity)}</div></ha-card>`; return; }
+    const attrs=st.attributes||{}, mode=st.state;
+    const color=CLIMATE_COLORS[mode]||"#94a3b8";
+    const title=this._config.title||attrs.friendly_name||this._config.entity;
+    const current=attrs.current_temperature, target=attrs.temperature;
+    const min=Number(attrs.min_temp??16), max=Number(attrs.max_temp??30);
+    const pct=current==null||isNaN(Number(current))?0:
+      Math.min(100,Math.max(0,(Number(current)-min)/Math.max(1,max-min)*100));
+    const CIRC=2*Math.PI*64, offset=CIRC*(1-pct/100);
+    const targetOff=mode==="off"||mode==="fan_only"||target==null;
+    const display=targetOff?"--°":`${Math.round(Number(target))}°`;
+    const order=["off","fan_only","dry","cool","heat","auto","heat_cool"];
+    const modes=order.filter(m=>(attrs.hvac_modes||[]).includes(m));
+    const info=Array.isArray(this._config.info_entities)
+      ?this._config.info_entities.filter(Boolean):[];
+    const metrics=[
+      this._metric(t.mode,t.modeLong[mode]||mode),
+      attrs.fan_mode!=null?this._metric(t.fan,t.fanModes[attrs.fan_mode]||attrs.fan_mode):"",
+      attrs.swing_mode!=null?this._metric(t.swing,t.swingModes[attrs.swing_mode]||attrs.swing_mode):"",
+      this._metric(t.target,target==null?"—":`${this._fmtTemp(target,lang)} °C`),
+      ...info.filter(id=>!["binary_sensor","switch"].includes(id.split(".")[0]))
+        .map(id=>this._infoMetric(id)),
+    ].join("");
+    const chips=[
+      `<span class="ac-chip" style="background:${color}26;color:${color}">${mode==="off"?"○":"●"} ${esc(t.modeLong[mode]||mode)}</span>`,
+      ...info.filter(id=>["binary_sensor","switch"].includes(id.split(".")[0]))
+        .map(id=>this._infoChip(id,t)),
+    ].join("");
+    const selects=[
+      this._select("fan",t.fan,attrs.fan_modes,attrs.fan_mode,t.fanModes),
+      this._select("swing",t.swing,attrs.swing_modes,attrs.swing_mode,t.swingModes),
+    ].join("");
+    this.innerHTML=`
+    <ha-card class="ac-card"><style>
+      .ac-card{overflow:hidden;border-radius:24px;background:var(--ha-card-background,var(--card-background-color));
+        border:1px solid var(--divider-color);box-shadow:var(--ha-card-box-shadow,none);
+        color:var(--primary-text-color);font-family:var(--primary-font-family,Arial,sans-serif)}
+      .ac-card *{box-sizing:border-box}
+      .ac-hero{padding:20px;background:linear-gradient(145deg,var(--secondary-background-color),var(--ha-card-background,var(--card-background-color)))}
+      .ac-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+      .ac-title{font-size:19px;font-weight:750;letter-spacing:-.3px}
+      .ac-status{font-size:12px;color:var(--secondary-text-color);margin-top:4px}
+      .ac-pill{font-size:10px;font-weight:750;letter-spacing:.3px;padding:7px 10px;border-radius:99px;
+        background:${color}26;color:${color};white-space:nowrap}
+      .ac-main{display:grid;grid-template-columns:1.25fr 1fr;align-items:center;gap:8px;margin-top:10px}
+      .ac-machine{width:100%;min-width:0}
+      .ac-machine svg{width:100%;height:auto;display:block}
+      .ac-air{animation:ac-airflow 2.2s ease-in-out infinite}
+      .ac-a2{animation-delay:.45s}.ac-a3{animation-delay:.9s}
+      @keyframes ac-airflow{0%{transform:translateY(-3px);opacity:.25}50%{opacity:.95}100%{transform:translateY(7px);opacity:.25}}
+      .ac-drop{animation:ac-dropfall 1.9s ease-in infinite}
+      .ac-d2{animation-delay:.55s}.ac-d3{animation-delay:1.1s}
+      @keyframes ac-dropfall{0%{transform:translateY(-4px);opacity:0}35%{opacity:.95}100%{transform:translateY(16px);opacity:0}}
+      @media (prefers-reduced-motion:reduce){.ac-air,.ac-drop{animation:none}}
+      .ac-ringbox{display:flex;flex-direction:column;align-items:center}
+      .ac-ring{position:relative;width:148px;height:148px}
+      .ac-ring svg{transform:rotate(-90deg)}
+      .ac-ring circle{fill:none;stroke:var(--divider-color);stroke-width:10}
+      .ac-ring .value{stroke:${mode==="off"?"#4b5563":color};stroke-linecap:round;
+        stroke-dasharray:${CIRC.toFixed(2)};stroke-dashoffset:${offset.toFixed(2)};
+        transition:stroke-dashoffset .6s ease}
+      .ac-ringcenter{position:absolute;inset:0;display:flex;flex-direction:column;
+        align-items:center;justify-content:center}
+      .ac-now{font-size:37px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+      .ac-now small{font-size:16px;font-weight:600;color:var(--secondary-text-color)}
+      .ac-nowlabel{font-size:9.5px;letter-spacing:.12em;color:var(--secondary-text-color);margin-top:5px}
+      .ac-target{margin-top:10px;display:flex;align-items:center;gap:10px;
+        background:var(--secondary-background-color);border-radius:99px;padding:5px 6px}
+      .ac-target button{width:30px;height:30px;border:0;border-radius:50%;
+        background:var(--divider-color);color:var(--primary-text-color);
+        font-size:17px;cursor:pointer;line-height:1}
+      .ac-target button:disabled{opacity:.35;cursor:default}
+      .ac-tval{font-size:14px;font-weight:650;min-width:74px;text-align:center;
+        font-variant-numeric:tabular-nums}
+      .ac-tval span{display:block;font-size:9px;font-weight:600;letter-spacing:.1em;
+        color:var(--secondary-text-color)}
+      .ac-details{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
+      .ac-metric{background:var(--secondary-background-color);border-radius:14px;padding:10px 12px;min-width:0}
+      .ac-metric span{display:block;color:var(--secondary-text-color);font-size:10px}
+      .ac-metric strong{display:block;font-size:13px;margin-top:4px;overflow-wrap:anywhere}
+      .ac-chips{display:flex;flex-wrap:wrap;gap:7px;padding:0 18px 15px}
+      .ac-chip{font-size:10px;border-radius:99px;padding:7px 10px;
+        background:var(--secondary-background-color);color:var(--secondary-text-color)}
+      .ac-chip.good{background:rgba(60,170,110,.13);color:var(--success-color,#278653)}
+      .ac-modes{display:grid;grid-template-columns:repeat(${Math.max(1,modes.length)},1fr);
+        gap:8px;padding:0 18px 14px}
+      .ac-mode{border:0;border-radius:14px;background:var(--secondary-background-color);
+        color:var(--secondary-text-color);padding:10px 2px 8px;cursor:pointer;font:inherit;
+        display:flex;flex-direction:column;align-items:center;gap:5px}
+      .ac-mode svg{width:21px;height:21px}
+      .ac-mode span{font-size:10px;font-weight:600}
+      .ac-mode.active{color:#fff}
+      .ac-mode.active.off{background:var(--primary-text-color);color:var(--ha-card-background,var(--card-background-color))}
+      .ac-selects{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 18px 18px}
+      .ac-field label{display:block;font-size:11px;color:var(--secondary-text-color);margin:0 0 6px 2px}
+      .ac-field select{width:100%;border:1px solid var(--divider-color);border-radius:14px;
+        padding:12px;background:var(--secondary-background-color);
+        color:var(--primary-text-color);font:inherit;font-size:13px}
+    </style>
+    <section class="ac-hero">
+      <div class="ac-top"><div><div class="ac-title">${esc(title)}</div>
+        <div class="ac-status">${esc(t.modeLong[mode]||mode)}</div></div>
+        <div class="ac-pill">${mode==="off"?"○":"●"} ${esc((t.modeLong[mode]||mode).toUpperCase())}</div></div>
+      <div class="ac-main">
+        <div class="ac-machine">${climateIllustration(mode,color,display,this._uid)}</div>
+        <div class="ac-ringbox">
+          <div class="ac-ring">
+            <svg width="148" height="148" viewBox="0 0 148 148">
+              <circle cx="74" cy="74" r="64"/><circle class="value" cx="74" cy="74" r="64"/>
+            </svg>
+            <div class="ac-ringcenter"><div class="ac-now">${this._fmtTemp(current,lang)}<small> °C</small></div>
+              <div class="ac-nowlabel">${t.now}</div></div>
+          </div>
+          <div class="ac-target">
+            <button id="ac-minus" ${targetOff?"disabled":""} aria-label="-">−</button>
+            <div class="ac-tval"><span>${t.target}</span>${target==null?"—":this._fmtTemp(target,lang)} °C</div>
+            <button id="ac-plus" ${targetOff?"disabled":""} aria-label="+">+</button>
+          </div>
+        </div>
+      </div>
+      ${metrics?`<div class="ac-details">${metrics}</div>`:""}
+    </section>
+    ${chips?`<div class="ac-chips">${chips}</div>`:""}
+    ${modes.length?`<div class="ac-modes">${modes.map(m=>
+      `<button class="ac-mode ${m} ${mode===m?"active":""}"
+        ${mode===m&&m!=="off"?`style="background:${CLIMATE_COLORS[m]||color}"`:""}
+        data-mode="${m}">${CLIMATE_ICONS[m]||""}<span>${esc(t.modes[m]||m)}</span></button>`).join("")}
+    </div>`:""}
+    ${selects?`<div class="ac-selects">${selects}</div>`:""}
+    </ha-card>`;
+    const step=Number(attrs.target_temp_step)||0.5;
+    const setTemp=(delta)=>{
+      if(target==null) return;
+      const value=Math.min(max,Math.max(min,
+        Math.round((Number(target)+delta)/step)*step));
+      this._call("set_temperature",
+        {entity_id:this._config.entity,temperature:Number(value.toFixed(2))});
+    };
+    const minus=this.querySelector("#ac-minus"), plus=this.querySelector("#ac-plus");
+    if(minus) minus.addEventListener("click",()=>setTemp(-step));
+    if(plus) plus.addEventListener("click",()=>setTemp(step));
+    this.querySelectorAll("[data-mode]").forEach(el=>
+      el.addEventListener("click",()=>this._call("set_hvac_mode",
+        {entity_id:this._config.entity,hvac_mode:el.dataset.mode})));
+    this.querySelectorAll("[data-ac]").forEach(el=>
+      el.addEventListener("change",()=>{
+        if(el.dataset.ac==="fan") this._call("set_fan_mode",
+          {entity_id:this._config.entity,fan_mode:el.value});
+        else this._call("set_swing_mode",
+          {entity_id:this._config.entity,swing_mode:el.value});
+      }));
+  }
+}
+
+class ApplianceClimateCardEditor extends HTMLElement {
+  setConfig(config) { this._config = config; this._render(); }
+  set hass(hass) { this._hass = hass; this._render(); }
+  _render() {
+    if (!this._hass || !this._config) return;
+    this.innerHTML = `
+      <div style="display:grid;gap:12px;padding:8px 0">
+        <ha-entity-picker label="Entity (climate)" allow-custom-entity></ha-entity-picker>
+        <ha-textfield label="Titolo / Title (opzionale)"></ha-textfield>
+        <div style="color:var(--secondary-text-color);font-size:.9em">
+          info_entities opzionali via YAML (metriche/chip).
+        </div>
+      </div>`;
+    const picker = this.querySelector("ha-entity-picker");
+    picker.hass = this._hass;
+    picker.includeDomains = ["climate"];
+    picker.value = this._config.entity || "";
+    picker.addEventListener("value-changed", (ev) => this._changed("entity", ev.detail.value));
+    const field = this.querySelector("ha-textfield");
+    field.value = this._config.title || "";
+    field.addEventListener("input", (ev) => this._changed("title", ev.target.value));
+  }
+  _changed(key, value) {
+    const config = { ...this._config, [key]: value };
+    if (!value) delete config[key];
+    this.dispatchEvent(new CustomEvent("config-changed",
+      { detail: { config }, bubbles: true, composed: true }));
+  }
+}
+
+customElements.define("appliance-climate-card", ApplianceClimateCard);
+customElements.define("appliance-climate-card-editor", ApplianceClimateCardEditor);
+window.customCards.push({
+  type: "appliance-climate-card",
+  name: "Appliance Climate Card",
+  description: "Split illustration, temperature ring, HVAC modes, fan and swing.",
+  preview: true,
+});
