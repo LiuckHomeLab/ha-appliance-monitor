@@ -1,7 +1,7 @@
 {
   "config": {
     "step": {
-      "user": {
+      "appliance": {
         "title": "Aggiungi elettrodomestico",
         "description": "La potenza istantanea NON è necessaria: bastano il sensore 'in esecuzione' o lo stato testuale. Tutti i sensori sono opzionali, ma serve almeno una sorgente tra 'in esecuzione', stato testuale e potenza. Le entità di comando opzionali (avvio/pausa/arresto e lista libera di programmazione) abilitano il comando dalla card inclusa. Se il sensore opzionale di abilitazione controllo remoto è impostato e non attivo, la card mostra solo il monitoraggio, nascondendo comandi e programmazione. Le notifiche avvio/fine ciclo e mancanza prodotti usano il servizio notify indicato (vuoto = nessuna notifica, restano gli eventi appliance_monitor_* per le automazioni). Sensore avanzamento e immagine opzionali alimentano il cerchio con percentuale nella card.",
         "data": {
@@ -34,12 +34,37 @@
           "product_reminder_24h": "Promemoria prodotti/manutenzione ogni 24h se l'allarme persiste",
           "maintenance_entities": "Sensori manutenzione / machine care (lista libera, opzionale: pulizia cestello, cura lavastoviglie...)",
           "maintenance_threshold": "Soglia countdown manutenzione (cicli rimanenti, allarme a soglia o sotto)",
-          "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)"
+          "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)",
+          "load_pausable": "Pausabile da gestione carichi",
+          "load_priority": "Priorita gestione carichi (1 = piu importante, si pausa per ultimo)"
+        }
+      },
+      "user": {
+        "title": "Appliance Monitor",
+        "menu_options": {
+          "appliance": "Elettrodomestico",
+          "home": "Casa (gestione carichi)"
+        }
+      },
+      "home": {
+        "title": "Casa — gestione carichi",
+        "description": "Pausa automatica degli elettrodomestici pausabili quando la potenza totale casa supera la soglia. Sensore potenza opzionale (per test va bene un sensore simulato).",
+        "data": {
+          "name": "Nome",
+          "home_power_entity": "Sensore potenza totale casa W/kW (opzionale)",
+          "max_power_w": "Potenza massima contatore (W, es. 3000/4500/6000)",
+          "threshold_pct": "Soglia intervento (% della massima)",
+          "over_minutes": "Minuti sopra soglia prima della pausa",
+          "under_minutes": "Minuti sotto soglia prima della ripresa",
+          "notify_service": "Servizio notify (es. notify.famiglia)"
         }
       }
     },
     "error": {
       "no_source": "Scegli almeno una sorgente: sensore 'in esecuzione', stato testuale o potenza."
+    },
+    "abort": {
+      "home_exists": "Esiste gia una voce Casa."
     }
   },
   "options": {
@@ -76,7 +101,9 @@
           "product_reminder_24h": "Promemoria prodotti/manutenzione ogni 24h se l'allarme persiste",
           "maintenance_entities": "Sensori manutenzione / machine care (lista libera, opzionale: pulizia cestello, cura lavastoviglie...)",
           "maintenance_threshold": "Soglia countdown manutenzione (cicli rimanenti, allarme a soglia o sotto)",
-          "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)"
+          "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)",
+          "load_pausable": "Pausabile da gestione carichi",
+          "load_priority": "Priorita gestione carichi (1 = piu importante, si pausa per ultimo)"
         }
       }
     }
@@ -118,11 +145,25 @@
       },
       "estimated_finish": {
         "name": "Fine stimata"
+      },
+      "home_power": {
+        "name": "Potenza casa"
+      },
+      "load_state": {
+        "name": "Gestione carichi",
+        "state": {
+          "ok": "OK",
+          "over_threshold": "Sopra soglia",
+          "paused": "Carichi in pausa"
+        }
       }
     },
     "binary_sensor": {
       "running": {
         "name": "In funzione"
+      },
+      "over_threshold": {
+        "name": "Sopra soglia"
       }
     },
     "button": {

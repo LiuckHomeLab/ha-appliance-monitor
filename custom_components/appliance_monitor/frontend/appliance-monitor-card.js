@@ -792,3 +792,111 @@ window.customCards.push({
   description: "Split illustration, temperature ring, HVAC modes, fan and swing.",
   preview: true,
 });
+
+/* Card Casa / gestione carichi: custom:appliance-home-card
+ * Config: entity (sensor potenza casa o gestione carichi), title opzionale.
+ * Legge attributi power_w/max_power_w/threshold_w/loads dal sensore. */
+const HOME_TEXT = {
+  it:{title:"Casa",power:"Potenza casa",limit:"Limite contatore",threshold:"Soglia",
+    ok:"● OK",over:"● SOPRA SOGLIA",paused:"⏸ CARICHI IN PAUSA",
+    running:"in funzione",pausedLoad:"in pausa (gestione carichi)",
+    idle:"in attesa",priority:"priorità",noLoads:"Nessun elettrodomestico pausabile",
+    unavailable:"Sensore potenza non disponibile"},
+  en:{title:"Home",power:"Home power",limit:"Meter limit",threshold:"Threshold",
+    ok:"● OK",over:"● OVER THRESHOLD",paused:"⏸ LOADS PAUSED",
+    running:"running",pausedLoad:"paused (load management)",
+    idle:"idle",priority:"priority",noLoads:"No pausable appliances",
+    unavailable:"Power sensor unavailable"},
+};
+class ApplianceHomeCard extends HTMLElement {
+  setConfig(config){
+    if(!config.entity) throw new Error("entity obbligatoria / required");
+    this._config=config;
+  }
+  set hass(hass){ this._hass=hass; this._render(); }
+  getCardSize(){ return 4; }
+  static getConfigElement(){ return document.createElement("appliance-home-card-editor"); }
+  static getStubConfig(hass){
+    const entity=Object.keys(hass.states).find(
+      (id)=>id.startsWith("sensor.")&&id.endsWith("_potenza_casa"))||"sensor.casa_potenza_casa";
+    return {entity};
+  }
+  _t(){ const lang=(this._hass&&this._hass.language||"it").slice(0,2);
+    return HOME_TEXT[lang]||HOME_TEXT.en; }
+  _render(){
+    if(!this._hass||!this._config) return;
+    const t=this._t();
+    const st=this._hass.states[this._config.entity];
+    const a=(st&&st.attributes)||{};
+    const power=a.power_w!=null?a.power_w:(st&&!isNaN(parseFloat(st.state))?parseFloat(st.state):null);
+    const max=a.max_power_w||4500, thr=a.threshold_w||max*0.9;
+    const loads=a.loads||[];
+    const anyPaused=loads.some((l)=>l.paused_by_load_manager);
+    const over=power!=null&&power>thr;
+    const pill=anyPaused?t.paused:(over?t.over:t.ok);
+    const pillColor=anyPaused?"#d97706":(over?"#dc2626":"#16a34a");
+    const pct=power!=null?Math.min(100,Math.max(0,power/max*100)):0;
+    const thrPct=Math.min(100,thr/max*100);
+    const barColor=over?"#dc2626":(pct>thrPct*0.85?"#d97706":"#16a34a");
+    const fmt=(w)=>w==null?"—":(w>=1000?(w/1000).toFixed(2)+" kW":Math.round(w)+" W");
+    const rows=loads.length?loads.map((l)=>{
+      const state=l.paused_by_load_manager?t.pausedLoad:(l.running?t.running:t.idle);
+      const color=l.paused_by_load_manager?"#d97706":(l.running?"#16a34a":"var(--secondary-text-color)");
+      return `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--divider-color)">
+        <span>${esc(l.name)} <span style="color:var(--secondary-text-color);font-size:.85em">(${t.priority} ${esc(l.priority)})</span></span>
+        <span style="color:${color};font-weight:600">${esc(state)}</span></div>`;
+    }).join(""):`<div style="color:var(--secondary-text-color);padding:6px 0">${t.noLoads}</div>`;
+    this.innerHTML=`<ha-card><div style="padding:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div style="font-size:1.25em;font-weight:700">${esc(this._config.title||t.title)}</div>
+        <span style="background:${pillColor}22;color:${pillColor};border:1px solid ${pillColor};
+          border-radius:999px;padding:2px 10px;font-size:.8em;font-weight:700">${pill}</span>
+      </div>
+      <div style="display:flex;align-items:baseline;gap:8px;margin-top:10px">
+        <span style="font-size:2.2em;font-weight:800">${power!=null?fmt(power):"—"}</span>
+        <span style="color:var(--secondary-text-color)">${t.power}</span>
+      </div>
+      ${power==null?`<div style="color:#d97706">${t.unavailable}</div>`:""}
+      <div style="position:relative;height:14px;border-radius:7px;background:var(--divider-color);margin:10px 0 4px">
+        <div style="position:absolute;inset:0;width:${pct}%;border-radius:7px;background:${barColor};transition:width .4s"></div>
+        <div title="${t.threshold} ${fmt(thr)}" style="position:absolute;top:-3px;bottom:-3px;left:${thrPct}%;
+          width:3px;background:#dc2626;border-radius:2px"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;color:var(--secondary-text-color);font-size:.85em">
+        <span>${t.threshold} ${fmt(thr)}</span><span>${t.limit} ${fmt(max)}</span>
+      </div>
+      <div style="margin-top:8px">${rows}</div>
+    </div></ha-card>`;
+  }
+}
+class ApplianceHomeCardEditor extends HTMLElement {
+  setConfig(config){ this._config=config; this._render(); }
+  set hass(hass){ this._hass=hass; this._render(); }
+  _render(){
+    if(!this._hass||!this._config) return;
+    this.innerHTML=`<div style="display:grid;gap:12px;padding:8px 0">
+      <ha-entity-picker label="Entity (sensor potenza casa)" allow-custom-entity></ha-entity-picker>
+      <ha-textfield label="Titolo / Title (opzionale)"></ha-textfield></div>`;
+    const picker=this.querySelector("ha-entity-picker");
+    picker.hass=this._hass; picker.includeDomains=["sensor"];
+    picker.value=this._config.entity||"";
+    picker.addEventListener("value-changed",(ev)=>this._changed("entity",ev.detail.value));
+    const field=this.querySelector("ha-textfield");
+    field.value=this._config.title||"";
+    field.addEventListener("input",(ev)=>this._changed("title",ev.target.value));
+  }
+  _changed(key,value){
+    const config={...this._config,[key]:value};
+    if(!value) delete config[key];
+    this.dispatchEvent(new CustomEvent("config-changed",
+      {detail:{config},bubbles:true,composed:true}));
+  }
+}
+customElements.define("appliance-home-card", ApplianceHomeCard);
+customElements.define("appliance-home-card-editor", ApplianceHomeCardEditor);
+window.customCards.push({
+  type:"appliance-home-card",
+  name:"Appliance Home Card",
+  description:"Home power vs meter limit, load-management paused/running loads.",
+  preview:true,
+});

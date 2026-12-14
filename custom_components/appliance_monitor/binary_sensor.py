@@ -18,7 +18,10 @@ from .entity import ApplianceEntity
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: ApplianceCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    if getattr(coordinator, "is_home", False):
+        async_add_entities([HomeOverThresholdBinarySensor(coordinator)])
+        return
     async_add_entities([ApplianceRunningBinarySensor(coordinator)])
 
 
@@ -31,3 +34,19 @@ class ApplianceRunningBinarySensor(ApplianceEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self.coordinator.tracker.state == STATE_RUNNING
+
+
+
+class HomeOverThresholdBinarySensor(ApplianceEntity, BinarySensorEntity):
+    """Potenza casa sopra la soglia di intervento."""
+
+    _attr_device_class = BinarySensorDeviceClass.POWER
+    _attr_icon = "mdi:alert-circle-outline"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "over_threshold", "sopra_soglia")
+
+    @property
+    def is_on(self) -> bool:
+        power = self.coordinator.power_w
+        return power is not None and power > self.coordinator.manager.threshold_w

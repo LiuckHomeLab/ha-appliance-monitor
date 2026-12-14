@@ -10,8 +10,9 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN, VERSION
+from .const import CONF_ENTRY_KIND, DOMAIN, ENTRY_KIND_HOME, VERSION
 from .coordinator import ApplianceCoordinator
+from .home_coordinator import HomeCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,7 +42,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Configura un elettrodomestico da config entry."""
-    coordinator = ApplianceCoordinator(hass, entry)
+    cfg = {**entry.data, **entry.options}
+    if cfg.get(CONF_ENTRY_KIND) == ENTRY_KIND_HOME:
+        coordinator = HomeCoordinator(hass, entry)
+    else:
+        coordinator = ApplianceCoordinator(hass, entry)
     await coordinator.async_start()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -56,6 +61,6 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        coordinator: ApplianceCoordinator = hass.data[DOMAIN].pop(entry.entry_id)
+        coordinator = hass.data[DOMAIN].pop(entry.entry_id)
         await coordinator.async_stop()
     return unload_ok

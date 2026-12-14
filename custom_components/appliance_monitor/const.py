@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -145,3 +145,22 @@ DEFAULT_MAINTENANCE_ALARM_VALUES = [
     "clean", "pulizia", "care", "manutenzione",
 ]
 DEFAULT_MAINTENANCE_THRESHOLD = 0.0
+
+# -- Gestione carichi (v0.4.0) -------------------------------------------
+CONF_ENTRY_KIND = "entry_kind"
+ENTRY_KIND_APPLIANCE = "appliance"
+ENTRY_KIND_HOME = "home"
+CONF_LOAD_PAUSABLE = "load_pausable"
+CONF_LOAD_PRIORITY = "load_priority"
+CONF_HOME_POWER_ENTITY = "home_power_entity"
+CONF_MAX_POWER_W = "max_power_w"
+CONF_THRESHOLD_PCT = "threshold_pct"
+CONF_OVER_MINUTES = "over_minutes"
+CONF_UNDER_MINUTES = "under_minutes"
+DEFAULT_LOAD_PRIORITY = 100
+DEFAULT_MAX_POWER_W = 4500.0
+DEFAULT_THRESHOLD_PCT = 90.0
+DEFAULT_OVER_MINUTES = 2.0
+DEFAULT_UNDER_MINUTES = 5.0
+EVENT_LOAD_PAUSED = "appliance_monitor_load_paused"
+EVENT_LOAD_RESUMED = "appliance_monitor_load_resumed"

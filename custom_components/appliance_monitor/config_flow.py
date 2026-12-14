@@ -32,7 +32,15 @@ from .const import (
     CONF_POWER_END,
     CONF_POWER_ENTITY,
     CONF_IMAGE_URL,
+    CONF_ENTRY_KIND,
+    CONF_HOME_POWER_ENTITY,
     CONF_INFO_ENTITIES,
+    CONF_LOAD_PAUSABLE,
+    CONF_LOAD_PRIORITY,
+    CONF_MAX_POWER_W,
+    CONF_OVER_MINUTES,
+    CONF_THRESHOLD_PCT,
+    CONF_UNDER_MINUTES,
     CONF_PAUSE_ENTITY,
     CONF_POWER_START,
     CONF_PROGRESS_ENTITY,
@@ -49,8 +57,15 @@ from .const import (
     DEFAULT_MAINTENANCE_THRESHOLD,
     DEFAULT_MIN_CYCLE_MINUTES,
     DEFAULT_POWER_END_W,
+    DEFAULT_LOAD_PRIORITY,
+    DEFAULT_MAX_POWER_W,
+    DEFAULT_OVER_MINUTES,
     DEFAULT_POWER_START_W,
+    DEFAULT_THRESHOLD_PCT,
+    DEFAULT_UNDER_MINUTES,
     DOMAIN,
+    ENTRY_KIND_APPLIANCE,
+    ENTRY_KIND_HOME,
 )
 
 
@@ -194,6 +209,46 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
             _optional(
                 CONF_MAINTENANCE_ALARM_VALUES, defaults
             ): selector.TextSelector(),
+            # Gestione carichi: pausabile automaticamente sopra soglia
+            # (richiede pause_entity/start_entity e la voce Casa).
+            # Priorita' 1 = piu' importante (si pausa per ultimo).
+            vol.Required(
+                CONF_LOAD_PAUSABLE,
+                default=defaults.get(CONF_LOAD_PAUSABLE, False),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_LOAD_PRIORITY,
+                default=defaults.get(CONF_LOAD_PRIORITY, DEFAULT_LOAD_PRIORITY),
+            ): _number(1, 999, ""),
+        }
+    )
+
+
+def build_home_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Schema voce Casa: gestione carichi."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_NAME, default=defaults.get(CONF_NAME, "Casa")
+            ): selector.TextSelector(),
+            _optional(CONF_HOME_POWER_ENTITY, defaults): _entity("sensor"),
+            vol.Required(
+                CONF_MAX_POWER_W,
+                default=defaults.get(CONF_MAX_POWER_W, DEFAULT_MAX_POWER_W),
+            ): _number(500, 30000, "W"),
+            vol.Required(
+                CONF_THRESHOLD_PCT,
+                default=defaults.get(CONF_THRESHOLD_PCT, DEFAULT_THRESHOLD_PCT),
+            ): _number(10, 100, "%"),
+            vol.Required(
+                CONF_OVER_MINUTES,
+                default=defaults.get(CONF_OVER_MINUTES, DEFAULT_OVER_MINUTES),
+            ): _number(0, 120, "min"),
+            vol.Required(
+                CONF_UNDER_MINUTES,
+                default=defaults.get(CONF_UNDER_MINUTES, DEFAULT_UNDER_MINUTES),
+            ): _number(0, 120, "min"),
+            _optional(CONF_NOTIFY_SERVICE, defaults): selector.TextSelector(),
         }
     )
 
@@ -214,6 +269,13 @@ class ApplianceMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
+        return self.async_show_menu(
+            step_id="user", menu_options=["appliance", "home"]
+        )
+
+    async def async_step_appliance(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             data = _clean(user_input)
@@ -223,13 +285,30 @@ class ApplianceMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ):
                 errors["base"] = "no_source"
             else:
+                data[CONF_ENTRY_KIND] = ENTRY_KIND_APPLIANCE
                 return self.async_create_entry(
                     title=data[CONF_NAME], data=data
                 )
         return self.async_show_form(
-            step_id="user",
+            step_id="appliance",
             data_schema=build_schema(user_input or {}),
             errors=errors,
+        )
+
+    async def async_step_home(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        if user_input is not None:
+            # Una sola voce Casa per istanza.
+            for entry in self._async_current_entries():
+                cfg = {**entry.data, **entry.options}
+                if cfg.get(CONF_ENTRY_KIND) == ENTRY_KIND_HOME:
+                    return self.async_abort(reason="home_exists")
+            data = _clean(user_input)
+            data[CONF_ENTRY_KIND] = ENTRY_KIND_HOME
+            return self.async_create_entry(title=data[CONF_NAME], data=data)
+        return self.async_show_form(
+            step_id="home", data_schema=build_home_schema({})
         )
 
     @staticmethod
@@ -250,6 +329,9 @@ class ApplianceMonitorOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=_clean(user_input))
         defaults = {**self._entry.data, **self._entry.options}
-        return self.async_show_form(
-            step_id="init", data_schema=build_schema(defaults)
+        schema = (
+            build_home_schema(defaults)
+            if defaults.get(CONF_ENTRY_KIND) == ENTRY_KIND_HOME
+            else build_schema(defaults)
         )
+        return self.async_show_form(step_id="init", data_schema=schema)

@@ -10,7 +10,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfPower, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -22,7 +22,12 @@ from .entity import ApplianceEntity
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: ApplianceCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    if getattr(coordinator, "is_home", False):
+        async_add_entities(
+            [HomePowerSensor(coordinator), HomeLoadStateSensor(coordinator)]
+        )
+        return
     entities: list[SensorEntity] = [
         ApplianceStateSensor(coordinator),
         ApplianceTotalCyclesSensor(coordinator),
@@ -155,3 +160,65 @@ class ApplianceFinishSensor(ApplianceEntity, SensorEntity):
         if state is None or state.state in ("unavailable", "unknown"):
             return None
         return state.state
+
+
+
+class HomePowerSensor(ApplianceEntity, SensorEntity):
+    """Potenza totale casa (passthrough, normalizzata in W)."""
+
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:home-lightning-bolt"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "home_power", "potenza_casa")
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.power_w
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        manager = self.coordinator.manager
+        return {
+            "max_power_w": manager.max_power_w,
+            "threshold_w": manager.threshold_w,
+            "threshold_pct": manager.threshold_pct,
+            "over_threshold": manager.over_threshold,
+            "paused_entry_ids": sorted(manager.paused),
+            "loads": self.coordinator.loads_status,
+            "home_power_entity": self.coordinator.power_entity,
+        }
+
+
+class HomeLoadStateSensor(ApplianceEntity, SensorEntity):
+    """Stato gestione carichi: ok / over_threshold / paused."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["ok", "over_threshold", "paused"]
+    _attr_icon = "mdi:gauge"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "load_state", "gestione_carichi")
+
+    @property
+    def native_value(self) -> str:
+        manager = self.coordinator.manager
+        if manager.paused:
+            return "paused"
+        if manager.over_threshold:
+            return "over_threshold"
+        return "ok"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        manager = self.coordinator.manager
+        return {
+            "power_w": self.coordinator.power_w,
+            "max_power_w": manager.max_power_w,
+            "threshold_w": manager.threshold_w,
+            "threshold_pct": manager.threshold_pct,
+            "paused_entry_ids": sorted(manager.paused),
+            "loads": self.coordinator.loads_status,
+        }

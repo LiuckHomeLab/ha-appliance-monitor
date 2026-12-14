@@ -1,7 +1,7 @@
 {
   "config": {
     "step": {
-      "user": {
+      "appliance": {
         "title": "Add appliance",
         "description": "Instant power is NOT required: the running sensor or the text state are enough. All sensors are optional, but at least one source among running, text state and power is needed. Optional command entities (start/pause/stop and a free list of programming entities) enable control from the included card. If the optional remote-control enable sensor is set and not active, the card shows monitoring only, hiding commands and programming. Cycle start/end and low-product notifications use the notify service below (empty = no notifications; appliance_monitor_* events still fire for automations). Optional progress sensor and image feed the percentage ring in the card.",
         "data": {
@@ -34,12 +34,37 @@
           "product_reminder_24h": "Remind every 24h while a product/maintenance alarm persists",
           "maintenance_entities": "Maintenance / machine-care sensors (free list, optional: drum clean, dishwasher care...)",
           "maintenance_threshold": "Maintenance countdown threshold (cycles left, alarm at or below)",
-          "maintenance_alarm_values": "Maintenance alarm values for text sensors (comma-separated, empty = defaults)"
+          "maintenance_alarm_values": "Maintenance alarm values for text sensors (comma-separated, empty = defaults)",
+          "load_pausable": "Pausable by load management",
+          "load_priority": "Load priority (1 = most important, paused last)"
+        }
+      },
+      "user": {
+        "title": "Appliance Monitor",
+        "menu_options": {
+          "appliance": "Appliance",
+          "home": "Home (load management)"
+        }
+      },
+      "home": {
+        "title": "Home — load management",
+        "description": "Automatically pauses pausable appliances when total home power exceeds the threshold. Power sensor optional (a simulated sensor works for testing).",
+        "data": {
+          "name": "Name",
+          "home_power_entity": "Total home power sensor W/kW (optional)",
+          "max_power_w": "Meter max power (W, e.g. 3000/4500/6000)",
+          "threshold_pct": "Intervention threshold (% of max)",
+          "over_minutes": "Minutes over threshold before pausing",
+          "under_minutes": "Minutes under threshold before resuming",
+          "notify_service": "Notify service (e.g. notify.family)"
         }
       }
     },
     "error": {
       "no_source": "Pick at least one source: running sensor, text state or power."
+    },
+    "abort": {
+      "home_exists": "A Home entry already exists."
     }
   },
   "options": {
@@ -76,7 +101,9 @@
           "product_reminder_24h": "Remind every 24h while a product/maintenance alarm persists",
           "maintenance_entities": "Maintenance / machine-care sensors (free list, optional: drum clean, dishwasher care...)",
           "maintenance_threshold": "Maintenance countdown threshold (cycles left, alarm at or below)",
-          "maintenance_alarm_values": "Maintenance alarm values for text sensors (comma-separated, empty = defaults)"
+          "maintenance_alarm_values": "Maintenance alarm values for text sensors (comma-separated, empty = defaults)",
+          "load_pausable": "Pausable by load management",
+          "load_priority": "Load priority (1 = most important, paused last)"
         }
       }
     }
@@ -118,11 +145,25 @@
       },
       "estimated_finish": {
         "name": "Estimated finish"
+      },
+      "home_power": {
+        "name": "Home power"
+      },
+      "load_state": {
+        "name": "Gestione carichi",
+        "state": {
+          "ok": "OK",
+          "over_threshold": "Over threshold",
+          "paused": "Loads paused"
+        }
       }
     },
     "binary_sensor": {
       "running": {
         "name": "Running"
+      },
+      "over_threshold": {
+        "name": "Over threshold"
       }
     },
     "button": {

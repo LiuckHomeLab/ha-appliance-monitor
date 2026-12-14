@@ -299,3 +299,42 @@ duplicates.
 Install via HACS/Marketplace custom repository, restart, then add the
 integration under Devices & services (downloading alone is not enough),
 or copy `custom_components/appliance_monitor/` manually.
+
+## Gestione carichi (v0.4.0)
+
+Aggiungi una voce **Casa (gestione carichi)** dall'integrazione:
+sensore potenza totale casa (W o kW, opzionale), potenza massima del
+contatore configurabile (3000/4500/6000 W o valore libero), soglia di
+intervento in % (default 90), minuti sopra soglia prima di agire
+(default 2), minuti sotto soglia prima di riprendere (default 5) e
+servizio notify.
+
+Per ogni elettrodomestico, nelle opzioni: **pausabile** sì/no
+(default no) e **priorità** numerica configurabile (1 = più
+importante, si pausa per ultimo). Servono `pause_entity` e
+`start_entity` configurati; se il controllo remoto
+(`remote_control_entity`) è spento, l'elettrodomestico non viene
+comandato.
+
+Sopra soglia per il tempo impostato, la pausa è **automatica** con
+notifica ⏸️, partendo dalla priorità più bassa tra gli
+elettrodomestici in funzione e pausabili, uno alla volta. Sotto
+soglia per il tempo impostato, ripresa automatica ▶️ in ordine
+inverso, una alla volta. Eventi bus:
+`appliance_monitor_load_paused` / `appliance_monitor_load_resumed`.
+
+Entità Casa: `sensor.casa_potenza_casa` (W, con attributi limite,
+soglia e stato carichi), `sensor.casa_gestione_carichi`
+(`ok`/`over_threshold`/`paused`), `binary_sensor.casa_sopra_soglia`.
+Card inclusa: `custom:appliance-home-card` con `entity:
+sensor.casa_potenza_casa` — potenza istantanea, barra verso il
+limite con tacca soglia, carichi in funzione/in pausa.
+
+### Test senza pinza reale
+
+Crea un `input_number.potenza_casa_simulata` (0-8000 W) e un template
+sensor che lo espone in W, poi selezionalo come sensore potenza nella
+voce Casa. Alzando il valore sopra soglia per i minuti impostati
+(usa 0-1 minuti per provare) gli elettrodomestici pausabili in
+funzione vengono messi in pausa con notifica; riabbassandolo vengono
+ripresi.

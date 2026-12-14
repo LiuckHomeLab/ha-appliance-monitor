@@ -91,6 +91,8 @@ def slugify(text: str) -> str:
 class ApplianceCoordinator:
     """Stato di un singolo elettrodomestico."""
 
+    is_home = False
+
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
@@ -378,8 +380,7 @@ class ApplianceCoordinator:
             self._persist()
             if EVENT_STARTED in events:
                 self.hass.bus.async_fire(
-                    EVENT_CYCLE_STARTED,
-    EVENT_MAINTENANCE_DUE, self._event_data()
+                    EVENT_CYCLE_STARTED, self._event_data()
                 )
                 if self.cfg.get(CONF_NOTIFY_START):
                     self.hass.async_create_task(self._async_notify_started())

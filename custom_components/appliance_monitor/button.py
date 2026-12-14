@@ -15,7 +15,9 @@ from .entity import ApplianceEntity
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: ApplianceCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    if getattr(coordinator, "is_home", False):
+        return
     async_add_entities([ApplianceMarkEmptiedButton(coordinator)])
 
 
