@@ -53,6 +53,17 @@ griglia metriche (fine stimata, energia, durata, cicli), chip avvisi,
 azioni e pulsante "segna svuotato" quando ha finito. La card si
 registra da sola, nessuna risorsa da aggiungere a mano.
 
+Esempi per tutti i tipi supportati (dati di esempio):
+
+| Lavatrice | Asciugatrice | Lavastoviglie |
+|---|---|---|
+| ![Card lavatrice](docs/images/card-lavatrice.png) | ![Card asciugatrice](docs/images/card-asciugatrice.png) | ![Card lavastoviglie](docs/images/card-lavastoviglie.png) |
+| **Forno** | **Frigorifero** | **Microonde** |
+| ![Card forno](docs/images/card-forno.png) | ![Card frigorifero](docs/images/card-frigorifero.png) | ![Card microonde](docs/images/card-microonde.png) |
+| **Generico** | | |
+| ![Card generico](docs/images/card-generico.png) | | |
+
+
 In configurazione (anche da **Configura**) puoi indicare:
 
 - **sensore avanzamento percentuale** (opzionale, 0–100): alimenta
@@ -120,6 +131,8 @@ nell'integrazione: la card legge tutto dall'entità `climate.*` e
 usa i servizi `climate.set_hvac_mode`, `set_temperature`,
 `set_fan_mode`, `set_swing_mode`. Si registra da sola insieme
 all'altra card, nessuna risorsa da aggiungere a mano.
+
+![Card climatizzatore in raffreddamento](docs/images/card-clima.png)
 
 ## Comandi e programmazione dalla card (opzionale)
 
@@ -329,6 +342,8 @@ soglia e stato carichi), `sensor.casa_gestione_carichi`
 Card inclusa: `custom:appliance-home-card` con `entity:
 sensor.casa_potenza_casa` — potenza istantanea, barra verso il
 limite con tacca soglia, carichi in funzione/in pausa.
+
+![Card Casa con gestione carichi](docs/images/card-casa.png)
 
 ### Test senza pinza reale
 

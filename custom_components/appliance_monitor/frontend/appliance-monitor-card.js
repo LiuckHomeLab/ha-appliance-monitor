@@ -31,6 +31,8 @@ const TEXT = {
 };
 const esc=(v)=>String(v??"").replace(/[&<>"']/g,
   (c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const capFirst=(v)=>{const s=String(v??"");
+  return s?s.charAt(0).toUpperCase()+s.slice(1):s;};
 
 /* Formattazione leggibile dei valori grezzi (Home Connect ecc.):
  * nomi programma/fase tradotti, ore -> minuti, numeri max 1 decimale.
@@ -253,7 +255,7 @@ class ApplianceMonitorCard extends HTMLElement {
     const prefix=attrs.appliance_name;
     if(prefix&&name.toLowerCase().startsWith(prefix.toLowerCase()))
       name=name.slice(prefix.length).replace(/^[\s\-–:]+/,"")||name;
-    return name;
+    return capFirst(name);
   }
   _firstExisting(id,alt){
     if(id&&this._hass.states[id]) return id;
@@ -262,10 +264,17 @@ class ApplianceMonitorCard extends HTMLElement {
   }
   /* Entita' informative: sensor/select/number = metrica con unita',
    * binary_sensor/switch = chip colorata. Sempre visibili. */
-  _infoMetric(id,attrs){
+  _infoMetric(id,attrs,running=true){
     const st=this._hass.states[id];
     const friendly=this._friendly(id,attrs);
     const label=esc(friendly);
+    // Valori vuoti/None (es. codice allarme assente): niente riquadro.
+    if(st&&["","none","null"].includes(String(st.state).trim().toLowerCase()))
+      return "";
+    // A macchina ferma, tempo rimanente e previsioni sono residui
+    // del ciclo precedente: nascondili (ultimo ciclo/prodotti restano).
+    if(!running&&/rimanente|remaining|previsione|forecast/i.test(friendly))
+      return "";
     if(!st||st.state==="unavailable"||st.state==="unknown")
       return this._metric(label,"—");
     const unit=st.attributes?.unit_of_measurement;
@@ -372,7 +381,7 @@ class ApplianceMonitorCard extends HTMLElement {
       attrs.total_cycles!=null?this._metric(t.cycles,attrs.total_cycles):"",
       ...(Array.isArray(attrs.info_entities)?attrs.info_entities:[])
         .filter(id=>id&&!["binary_sensor","switch"].includes(id.split(".")[0]))
-        .map(id=>this._infoMetric(id,attrs)),
+        .map(id=>this._infoMetric(id,attrs,running)),
     ].join("");
     const remoteId=attrs.remote_control_entity;
     const remoteOff=!!remoteId&&this._hass.states[remoteId]?.state!=="on";
@@ -659,10 +668,12 @@ class ApplianceClimateCard extends HTMLElement {
   }
   _friendly(id){
     const st=this._hass.states[id];
-    return st?.attributes?.friendly_name||id;
+    return capFirst(st?.attributes?.friendly_name||id);
   }
   _infoMetric(id){
     const st=this._hass.states[id];
+    if(st&&["","none","null"].includes(String(st.state).trim().toLowerCase()))
+      return "";
     if(!st||st.state==="unavailable"||st.state==="unknown")
       return this._metric(this._friendly(id),"—");
     const unit=st.attributes?.unit_of_measurement;
@@ -704,11 +715,14 @@ class ApplianceClimateCard extends HTMLElement {
     const modes=order.filter(m=>(attrs.hvac_modes||[]).includes(m));
     const info=Array.isArray(this._config.info_entities)
       ?this._config.info_entities.filter(Boolean):[];
+    // Niente riquadri di default che duplicano controlli: modalità e
+    // target sono già in stato/pill/stepper, ventola e oscillazione
+    // nei select (riquadro solo se il select non esiste).
     const metrics=[
-      this._metric(t.mode,t.modeLong[mode]||mode),
-      attrs.fan_mode!=null?this._metric(t.fan,t.fanModes[attrs.fan_mode]||attrs.fan_mode):"",
-      attrs.swing_mode!=null?this._metric(t.swing,t.swingModes[attrs.swing_mode]||attrs.swing_mode):"",
-      this._metric(t.target,target==null?"—":`${this._fmtTemp(target,lang)} °C`),
+      attrs.fan_mode!=null&&!((attrs.fan_modes||[]).length>1)
+        ?this._metric(t.fan,t.fanModes[attrs.fan_mode]||attrs.fan_mode):"",
+      attrs.swing_mode!=null&&!((attrs.swing_modes||[]).length>1)
+        ?this._metric(t.swing,t.swingModes[attrs.swing_mode]||attrs.swing_mode):"",
       ...info.filter(id=>!["binary_sensor","switch"].includes(id.split(".")[0]))
         .map(id=>this._infoMetric(id)),
     ].join("");

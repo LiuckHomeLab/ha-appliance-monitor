@@ -67,6 +67,37 @@ from .const import (
     ENTRY_KIND_APPLIANCE,
     ENTRY_KIND_HOME,
 )
+from .options import build_options
+
+# Campi opzionali dei due form: se svuotati nelle opzioni devono
+# cancellare il valore originale in entry.data (vedi options.py).
+APPLIANCE_OPTIONAL_KEYS = (
+    CONF_RUNNING_ENTITY,
+    CONF_STATE_ENTITY,
+    CONF_ENERGY_ENTITY,
+    CONF_FINISH_ENTITY,
+    CONF_PROGRESS_ENTITY,
+    CONF_IMAGE_URL,
+    CONF_DOOR_ENTITY,
+    CONF_POWER_ENTITY,
+    CONF_RUNNING_VALUES,
+    CONF_START_ENTITY,
+    CONF_PAUSE_ENTITY,
+    CONF_STOP_ENTITY,
+    CONF_CONTROL_ENTITIES,
+    CONF_REMOTE_CONTROL_ENTITY,
+    CONF_INFO_ENTITIES,
+    CONF_NOTIFY_SERVICE,
+    CONF_PRODUCT_ENTITIES,
+    CONF_PRODUCT_ALARM_VALUES,
+    CONF_MAINTENANCE_ENTITIES,
+    CONF_MAINTENANCE_ALARM_VALUES,
+)
+
+HOME_OPTIONAL_KEYS = (
+    CONF_HOME_POWER_ENTITY,
+    CONF_NOTIFY_SERVICE,
+)
 
 
 def _entity(
@@ -327,7 +358,15 @@ class ApplianceMonitorOptionsFlow(config_entries.OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         if user_input is not None:
-            return self.async_create_entry(title="", data=_clean(user_input))
+            merged = {**self._entry.data, **self._entry.options}
+            optional_keys = (
+                HOME_OPTIONAL_KEYS
+                if merged.get(CONF_ENTRY_KIND) == ENTRY_KIND_HOME
+                else APPLIANCE_OPTIONAL_KEYS
+            )
+            return self.async_create_entry(
+                title="", data=build_options(user_input, optional_keys)
+            )
         defaults = {**self._entry.data, **self._entry.options}
         schema = (
             build_home_schema(defaults)
