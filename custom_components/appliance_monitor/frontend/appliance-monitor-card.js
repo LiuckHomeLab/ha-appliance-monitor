@@ -583,7 +583,7 @@ window.customCards.push({
  * pulsanti modo, select ventola/oscillazione. */
 const CLIMATE_TEXT = {
   it:{now:"ATTUALE",target:"TARGET",mode:"Modalità",fan:"Ventola",
-    swing:"Oscillazione",preset:"Funzione",presetModes:{auto:"Auto",eco:"Eco",holiday:"Vacanza",manual:"Manuale",party:"Boost",cleaning:"Pulizia",off:"Off",forced_off:"Off forzato",away:"Fuori casa",comfort:"Comfort",sleep:"Notte",none:"Nessuno"},unavailable:"non disponibile",on:"attivo",
+    swing:"Oscillazione",preset:"Funzione",presetModes:{auto:"Auto",eco:"Eco",holiday:"Vacanza",manual:"Manuale",party:"Boost",cleaning:"Pulizia",off:"Off",forced_off:"Off forzato",away:"Fuori casa",comfort:"Comfort",sleep:"Notte",none:"Nessuno",boost:"Boost"},unavailable:"non disponibile",on:"attivo",
     offState:"spento",
     modes:{off:"Spento",fan_only:"Ventola",dry:"Deumid.",cool:"Freddo",
       heat:"Caldo",auto:"Auto",heat_cool:"Auto"},
@@ -595,7 +595,7 @@ const CLIMATE_TEXT = {
     swingModes:{off:"Spenta",on:"Accesa",vertical:"Verticale",
       horizontal:"Orizzontale",both:"Entrambe"}},
   en:{now:"CURRENT",target:"TARGET",mode:"Mode",fan:"Fan",
-    swing:"Swing",preset:"Preset",presetModes:{auto:"Auto",eco:"Eco",holiday:"Holiday",manual:"Manual",party:"Boost",cleaning:"Cleaning",off:"Off",forced_off:"Forced off",away:"Away",comfort:"Comfort",sleep:"Sleep",none:"None"},unavailable:"unavailable",on:"on",offState:"off",
+    swing:"Swing",preset:"Preset",presetModes:{auto:"Auto",eco:"Eco",holiday:"Holiday",manual:"Manual",party:"Boost",cleaning:"Cleaning",off:"Off",forced_off:"Forced off",away:"Away",comfort:"Comfort",sleep:"Sleep",none:"None",boost:"Boost"},unavailable:"unavailable",on:"on",offState:"off",
     modes:{off:"Off",fan_only:"Fan",dry:"Dry",cool:"Cool",
       heat:"Heat",auto:"Auto",heat_cool:"Auto"},
     modeLong:{off:"Off",fan_only:"Fan only",dry:"Dehumidify",
@@ -629,8 +629,12 @@ const PRESET_ICONS = {
   none:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>',
   boost:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg>',
   sleep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></svg>',
+  off:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg>',
+  forced_off:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/><path d="M4 4l16 16"/></svg>',
 };
-const PRESET_COLORS = {auto:"#22c55e",eco:"#16a34a",holiday:"#3896f8",manual:"#f59e0b",party:"#f97316",cleaning:"#38bdf8",away:"#94a3b8",comfort:"#ec4899",sleep:"#6366f1",none:"#94a3b8",boost:"#f97316"};
+const PRESET_ICON_FALLBACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>';
+function presetLabel(t, pr){ return t.presetModes[pr] || pr.replace(/_/g," ").replace(/^\w/, c=>c.toUpperCase()); }
+const PRESET_COLORS = {auto:"#22c55e",eco:"#16a34a",holiday:"#3896f8",manual:"#f59e0b",party:"#f97316",cleaning:"#38bdf8",away:"#94a3b8",comfort:"#ec4899",sleep:"#6366f1",none:"#94a3b8",boost:"#f97316",off:"#94a3b8",forced_off:"#64748b"};
 
 function climateIllustration(mode, color, display, uid){
   const active=mode!=="off";
@@ -951,7 +955,7 @@ class ApplianceClimateCard extends HTMLElement {
     ${presets.length>1?`<div style="margin:20px 2px 8px;font-size:11px;letter-spacing:1px;color:var(--secondary-text-color)">${esc(t.preset).toUpperCase()}</div><div class="ac-modes" style="grid-template-columns:repeat(${presets.length},1fr)">${presets.map(pr=>
       `<button class="ac-mode ${attrs.preset_mode===pr?"active":""}"
         ${attrs.preset_mode===pr?`style="background:${PRESET_COLORS[pr]||color}"`:""}
-        data-preset="${esc(pr)}">${PRESET_ICONS[pr]||""}<span>${esc(t.presetModes[pr]||pr)}</span></button>`).join("")}
+        data-preset="${esc(pr)}">${PRESET_ICONS[pr]||PRESET_ICON_FALLBACK}<span>${esc(presetLabel(t,pr))}</span></button>`).join("")}
     </div>`:""}
     ${selects?`<div class="ac-selects">${selects}</div>`:""}
     </ha-card>`;
