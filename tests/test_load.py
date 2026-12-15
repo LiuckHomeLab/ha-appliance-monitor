@@ -198,3 +198,57 @@ def test_persistence_migration_old_list_format():
     again = LoadManager.from_dict(m.to_dict())
     assert again.paused_info["a"].estimated_draw_w == 800
     assert again.paused_info["a"].estimate_source == "drop"
+
+
+def test_normalize_power_w_units_and_invalid():
+    assert load.normalize_power_w("820", "W") == 820
+    assert load.normalize_power_w("0.82", "kW") == 820
+    assert load.normalize_power_w(1.5, "kilowatt") == 1500
+    assert load.normalize_power_w("unavailable", "W") is None
+    assert load.normalize_power_w("unknown", "W") is None
+    assert load.normalize_power_w(None, "W") is None
+    assert load.normalize_power_w("0", "W") is None
+    assert load.normalize_power_w("-50", "W") is None
+    assert load.normalize_power_w("99999", "W") is None  # assurdo
+
+
+def test_pause_records_sensor_over_typical():
+    # Sensore consumo configurato: misura vera, niente stima.
+    loads = [cand("a", "Lavatrice", 10, typical_power_w=1500,
+                  power_entity="sensor.lavatrice_potenza",
+                  current_draw_w=load.normalize_power_w("0.82", "kW"))]
+    m = manager(max_power_w=3000, over_minutes=1)
+    m.update(3200, 0, loads)
+    assert m.update(3200, 61, loads)[1].entry_id == "a"
+    info = m.paused_info["a"]
+    assert info.estimated_draw_w == 820
+    assert info.estimate_source == "sensore"
+    # Ripresa solo se attuale + 820 < 2700, come con la stima.
+    m2 = manager(max_power_w=3000, under_minutes=1)
+    m2.paused = m.paused_info
+    assert m2.update(2000, 0, loads) is None
+    assert m2.update(2000, 61, loads) is None
+    assert m2.update(1800, 70, loads)[0] == "resume"
+
+
+def test_pause_invalid_sensor_falls_back_to_typical_then_drop():
+    # Lettura sensore invalida (unavailable -> None): tipica.
+    loads = [cand("a", "Lavatrice", 10, typical_power_w=800,
+                  power_entity="sensor.lavatrice_potenza",
+                  current_draw_w=load.normalize_power_w("unavailable", "W"))]
+    m = manager(max_power_w=3000, over_minutes=1)
+    m.update(3200, 0, loads)
+    m.update(3200, 61, loads)
+    assert m.paused_info["a"].estimated_draw_w == 800
+    assert m.paused_info["a"].estimate_source == "typical"
+    # Senza tipica e sensore a zero: stima dal calo dopo la pausa.
+    loads = [cand("b", "Asciugatrice", 50,
+                  power_entity="sensor.asciugatrice_potenza",
+                  current_draw_w=load.normalize_power_w("0", "W"))]
+    m = manager(max_power_w=3000, over_minutes=1)
+    m.update(3200, 0, loads)
+    m.update(3200, 61, loads)
+    assert m.paused_info["b"].estimated_draw_w is None
+    m.update(2300, 61 + 45, loads)
+    assert m.paused_info["b"].estimated_draw_w == 900
+    assert m.paused_info["b"].estimate_source == "drop"

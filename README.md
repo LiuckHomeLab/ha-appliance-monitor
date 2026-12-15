@@ -333,7 +333,12 @@ Sopra soglia per il tempo impostato, la pausa è **automatica** con
 notifica ⏸️, partendo dalla priorità più bassa tra gli
 elettrodomestici in funzione e pausabili, uno alla volta. Sotto
 soglia per il tempo impostato, ripresa automatica ▶️ in ordine
-inverso, una alla volta. Eventi bus:
+inverso, una alla volta, ma solo se potenza attuale + consumo
+dell'elettrodomestico in pausa resta sotto soglia. Alla pausa il
+consumo si segna dal **sensore di consumo istantaneo**
+dell'elettrodomestico (`power_entity`, W o kW) se configurato;
+altrimenti si stima dalla potenza tipica configurata o dal calo di
+potenza casa dopo la pausa. Eventi bus:
 `appliance_monitor_load_paused` / `appliance_monitor_load_resumed`.
 
 Entità Casa: `sensor.casa_potenza_casa` (W, con attributi limite,

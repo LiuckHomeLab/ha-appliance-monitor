@@ -8,8 +8,10 @@ e' il piu' importante e si pausa per ultimo). Sotto soglia per
 abbastanza tempo si riprende in ordine inverso, uno alla volta, ma
 solo se potenza attuale + consumo stimato dell'elettrodomestico in
 pausa resta sotto soglia (idea Luca 15/12/2026): alla pausa si segna
-quanto stava consumando (potenza tipica configurata, oppure calo di
-potenza casa misurato dopo la pausa).
+quanto stava consumando: sensore di consumo istantaneo
+dell'elettrodomestico se configurato (misura vera), altrimenti
+potenza tipica configurata, altrimenti calo di potenza casa
+misurato dopo la pausa (idea Luca 15/12/2026 sera).
 """
 
 from __future__ import annotations
@@ -33,6 +35,8 @@ class LoadCandidate:
     has_pause_command: bool = False
     has_resume_command: bool = False
     typical_power_w: float | None = None
+    power_entity: str | None = None
+    current_draw_w: float | None = None  # lettura sensore, gia' in W
 
     @property
     def can_pause(self) -> bool:
@@ -64,7 +68,7 @@ class PausedInfo:
     estimated_draw_w: float | None = None
     paused_at: float | None = None
     power_before_w: float | None = None
-    estimate_source: str | None = None  # "typical" | "drop" | None
+    estimate_source: str | None = None  # "sensore" | "typical" | "drop" | None
 
     def to_dict(self) -> dict:
         return {
@@ -84,6 +88,26 @@ class PausedInfo:
             power_before_w=data.get("power_before_w"),
             estimate_source=data.get("estimate_source"),
         )
+
+
+def normalize_power_w(value, unit=None):
+    """Lettura sensore potenza in W, o None se non valida.
+
+    Accetta W (default) e kW; stati unavailable/unknown/non numerici,
+    valori <= 0 o assurdi (> 20 kW per un elettrodomestico) -> None,
+    cosi' la gestione carichi ripiega sulla stima.
+    """
+    if value is None:
+        return None
+    try:
+        watts = float(value)
+    except (TypeError, ValueError):
+        return None
+    if str(unit or "W").strip().lower() in ("kw", "kilowatt", "kilowatts"):
+        watts *= 1000.0
+    if not (0 < watts <= 20000):
+        return None
+    return watts
 
 
 def estimate_from_drop(power_before_w, power_after_w, max_power_w=None):
@@ -199,11 +223,18 @@ class LoadManager:
             self._over_since = now
             if target is None:
                 return None
+            measured = normalize_power_w(target.current_draw_w)
+            if measured is not None:
+                draw, source = measured, "sensore"
+            elif target.typical_power_w:
+                draw, source = target.typical_power_w, "typical"
+            else:
+                draw, source = None, None  # stima dal calo, dopo
             self._paused[target.entry_id] = PausedInfo(
-                estimated_draw_w=target.typical_power_w,
+                estimated_draw_w=draw,
                 paused_at=now,
                 power_before_w=power_w,
-                estimate_source="typical" if target.typical_power_w else None,
+                estimate_source=source,
             )
             return (ACTION_PAUSE, target)
         # Sotto soglia.

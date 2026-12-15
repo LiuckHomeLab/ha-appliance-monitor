@@ -314,6 +314,26 @@ class ApplianceCoordinator:
         state = self.hass.states.get(entity_id)
         return state.state if state else None
 
+    @property
+    def power_entity(self) -> str | None:
+        return self._entity(CONF_POWER_ENTITY)
+
+    def _power_w(self) -> float | None:
+        """Potenza istantanea in W (sensore W o kW), per il ciclo."""
+        entity_id = self.power_entity
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            return None
+        value = parse_float(state.state)
+        if value is None:
+            return None
+        unit = str(state.attributes.get("unit_of_measurement") or "W")
+        if unit.strip().lower() in ("kw", "kilowatt", "kilowatts"):
+            value *= 1000.0
+        return value
+
     def _energy_kwh(self) -> float | None:
         return parse_float(self._state_of(CONF_ENERGY_ENTITY))
 
@@ -332,14 +352,15 @@ class ApplianceCoordinator:
 
     def _signal(self) -> bool | None:
         # Priorita': binary in esecuzione > stato testuale > potenza.
-        # La potenza istantanea NON e' richiesta (Luca non ce l'ha).
+        # La potenza istantanea e' opzionale: se c'e', serve anche
+        # alla gestione carichi (misura vera alla pausa).
         return combine_signals(
             signal_from_binary(self._state_of(CONF_RUNNING_ENTITY)),
             signal_from_text(
                 self._state_of(CONF_STATE_ENTITY), self._running_values()
             ),
             signal_from_power(
-                parse_float(self._state_of(CONF_POWER_ENTITY)),
+                self._power_w(),
                 float(self.cfg.get(CONF_POWER_START, DEFAULT_POWER_START_W)),
                 float(self.cfg.get(CONF_POWER_END, DEFAULT_POWER_END_W)),
             ),

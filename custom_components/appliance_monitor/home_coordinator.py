@@ -32,6 +32,7 @@ from .const import (
     CONF_NOTIFY_SERVICE,
     CONF_OVER_MINUTES,
     CONF_PAUSE_ENTITY,
+    CONF_POWER_ENTITY,
     CONF_REMOTE_CONTROL_ENTITY,
     CONF_START_ENTITY,
     CONF_THRESHOLD_PCT,
@@ -49,7 +50,7 @@ from .const import (
     STATE_RUNNING,
 )
 from .cycle import parse_float
-from .load import ACTION_PAUSE, LoadCandidate, LoadManager
+from .load import ACTION_PAUSE, LoadCandidate, LoadManager, normalize_power_w
 
 _LOGGER = logging.getLogger(__name__)
 STORAGE_VERSION = 1
@@ -136,9 +137,24 @@ class HomeCoordinator:
                         if cfg.get(CONF_TYPICAL_POWER_W)
                         else None
                     ),
+                    power_entity=cfg.get(CONF_POWER_ENTITY) or None,
+                    current_draw_w=self._appliance_draw_w(
+                        cfg.get(CONF_POWER_ENTITY)
+                    ),
                 )
             )
         return result
+
+    def _appliance_draw_w(self, entity_id: str | None) -> float | None:
+        """Consumo istantaneo elettrodomestico in W, o None."""
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            return None
+        return normalize_power_w(
+            state.state, state.attributes.get("unit_of_measurement")
+        )
 
     def _command_available(self, entity_id: str | None) -> bool:
         if not entity_id:
@@ -167,8 +183,22 @@ class HomeCoordinator:
                     "can_pause": c.can_pause,
                     "has_resume_command": c.has_resume_command,
                     "typical_power_w": c.typical_power_w,
+                    "power_entity": c.power_entity,
+                    "current_draw_w": (
+                        round(c.current_draw_w)
+                        if c.current_draw_w is not None
+                        else None
+                    ),
                     "estimated_draw_w": estimated,
-                    "estimate_source": info.estimate_source if info else None,
+                    "estimate_source": (
+                        info.estimate_source
+                        if info and info.estimate_source
+                        else (
+                            "typical"
+                            if c.entry_id in paused and c.typical_power_w
+                            else None
+                        )
+                    ),
                     "paused_at": info.paused_at if info else None,
                     "resume_below_w": (
                         round(self.manager.threshold_w - estimated)
@@ -232,7 +262,7 @@ class HomeCoordinator:
         self.manager.forget_missing({c.entry_id for c in candidates})
         self.manager.forget_stopped(candidates)
         estimates_before = {
-            entry_id: info.estimated_draw_w
+            entry_id: (info.estimated_draw_w, info.estimate_source)
             for entry_id, info in self.manager.paused_info.items()
         }
         action = self.manager.update(
@@ -276,9 +306,16 @@ class HomeCoordinator:
         power = self.power_w
         threshold = self.manager.threshold_w
         info = self.manager.paused_info.get(target.entry_id)
-        estimated = estimated_before or (info.estimated_draw_w if info else None) or target.typical_power_w
-        # In ripresa l'info e' gia' stata rimossa dal manager: usa tipica.
-        est_txt = f" (~{estimated:.0f} W stimati)" if estimated else "" 
+        before_w, before_source = estimated_before or (None, None)
+        estimated = before_w or (info.estimated_draw_w if info else None) or target.typical_power_w
+        source = before_source or (info.estimate_source if info else None)
+        # In ripresa l'info e' gia' stata rimossa dal manager.
+        if estimated and source == "sensore":
+            est_txt = f" ({estimated:.0f} W misurati)"
+        elif estimated:
+            est_txt = f" (~{estimated:.0f} W stimati)"
+        else:
+            est_txt = "" 
         power_txt = f"{power / 1000:.2f} kW" if power is not None else "?"
         if kind == ACTION_PAUSE:
             icon = "⏸️"
@@ -296,7 +333,8 @@ class HomeCoordinator:
                 f"{target.name} ripreso{est_txt}: potenza casa {power_txt} "
                 f"sotto la soglia di {threshold / 1000:.2f} kW"
                 + (
-                    f", con margine per i suoi ~{estimated:.0f} W."
+                    f", con margine per i suoi "
+                    f"{'' if source == 'sensore' else '~'}{estimated:.0f} W."
                     if estimated
                     else "."
                 )
@@ -310,6 +348,7 @@ class HomeCoordinator:
                 "priority": target.priority,
                 "power_w": power,
                 "estimated_draw_w": estimated,
+                "estimate_source": source,
                 "threshold_w": threshold,
                 "max_power_w": self.manager.max_power_w,
             },

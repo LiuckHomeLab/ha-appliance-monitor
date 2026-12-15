@@ -1049,12 +1049,12 @@ window.customCards.push({
 const HOME_TEXT = {
   it:{title:"Casa",power:"Potenza casa",limit:"Limite contatore",threshold:"Soglia",
     ok:"● OK",over:"● SOPRA SOGLIA",paused:"⏸ CARICHI IN PAUSA",
-    running:"in funzione",pausedLoad:"in pausa (gestione carichi)",resumesBelow:"riprende sotto",estimated:"stimati",
+    running:"in funzione",pausedLoad:"in pausa (gestione carichi)",resumesBelow:"riprende sotto",estimated:"stimati",measured:"misurati",
     idle:"ferma",priority:"priorità",noLoads:"Nessun elettrodomestico pausabile",nextNone:"Prossima azione: nessuna",nextPause:"Prossima azione: pausa",nextStop:"Prossima azione: arresto (ultima risorsa)",noRemote:"Smart Control spento",
     unavailable:"Sensore potenza non disponibile"},
   en:{title:"Home",power:"Home power",limit:"Meter limit",threshold:"Threshold",
     ok:"● OK",over:"● OVER THRESHOLD",paused:"⏸ LOADS PAUSED",
-    running:"running",pausedLoad:"paused (load management)",resumesBelow:"resumes below",estimated:"estimated",
+    running:"running",pausedLoad:"paused (load management)",resumesBelow:"resumes below",estimated:"estimated",measured:"measured",
     idle:"idle",priority:"priority",noLoads:"No pausable appliances",nextNone:"Next action: none",nextPause:"Next action: pause",nextStop:"Next action: stop (last resort)",noRemote:"Smart Control off",
     unavailable:"Power sensor unavailable"},
 };
@@ -1094,9 +1094,13 @@ class ApplianceHomeCard extends HTMLElement {
     const nextTxt=next?((next.has_resume_command?t.nextPause:t.nextStop)+" "+next.name):t.nextNone;
     const rows=ordered.length?ordered.map((l)=>{
       const est=l.estimated_draw_w||l.typical_power_w;
+      const drawTxt=est?(l.estimate_source==="sensore"
+        ?` · ${Math.round(est)} W ${t.measured}`
+        :` · ~${Math.round(est)} W ${t.estimated}`):"";
+      const liveTxt=l.current_draw_w!=null?` · ${Math.round(l.current_draw_w)} W`:"";
       const state=l.paused_by_load_manager
-        ?t.pausedLoad+(est?` · ~${Math.round(est)} W ${t.estimated}`:"")+(l.resume_below_w?` · ${t.resumesBelow} ${fmt(l.resume_below_w)}`:"")
-        :(l.running?(l.remote_ok===false?t.running+" · "+t.noRemote:t.running):t.idle);
+        ?t.pausedLoad+drawTxt+(l.resume_below_w?` · ${t.resumesBelow} ${fmt(l.resume_below_w)}`:"")
+        :(l.running?(l.remote_ok===false?t.running+" · "+t.noRemote:t.running)+liveTxt:t.idle);
       const color=l.paused_by_load_manager?"#d97706":(l.running?"#16a34a":"var(--secondary-text-color)");
       return `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--divider-color)">
         <span>${esc(l.name)} <span style="color:var(--secondary-text-color);font-size:.85em">(${t.priority} ${esc(l.priority)})</span></span>

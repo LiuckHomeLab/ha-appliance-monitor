@@ -19,7 +19,8 @@ spec.loader.exec_module(options)
 
 build_options = options.build_options
 
-OPTIONAL = ("remote_control_entity", "info_entities", "notify_service")
+OPTIONAL = ("remote_control_entity", "info_entities", "notify_service",
+            "power_entity", "typical_power_w")
 
 
 def test_cleared_optional_cancels_original():
@@ -48,6 +49,8 @@ def test_empty_values_become_none():
         "remote_control_entity": None,
         "info_entities": None,
         "notify_service": None,
+        "power_entity": None,
+        "typical_power_w": None,
     }
 
 
@@ -74,3 +77,21 @@ if __name__ == "__main__":
                 failures += 1
                 print(f"FAIL {name}: {exc}")
     sys.exit(1 if failures else 0)
+
+
+def test_power_entity_set_clear_reload():
+    # Sensore consumo: impostato nelle opzioni, poi svuotato: il
+    # valore originale in entry.data non deve riemergere nel merge.
+    entry_data = {"name": "Lavatrice",
+                  "power_entity": "sensor.lavatrice_potenza"}
+    saved = build_options(
+        {"name": "Lavatrice", "power_entity": "sensor.presa_potenza"},
+        OPTIONAL)
+    assert {**entry_data, **saved}["power_entity"] == "sensor.presa_potenza"
+    saved = build_options({"name": "Lavatrice"}, OPTIONAL)  # svuotato
+    merged = {**entry_data, **saved}
+    assert merged["power_entity"] is None
+    # Reload: riaprire le opzioni con merged come default e salvare
+    # senza toccare il campo lo lascia cancellato.
+    saved = build_options({"name": "Lavatrice"}, OPTIONAL)
+    assert {**entry_data, **saved}["power_entity"] is None

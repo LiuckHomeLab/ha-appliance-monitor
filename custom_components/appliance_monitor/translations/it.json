@@ -14,7 +14,7 @@
           "progress_entity": "Sensore avanzamento percentuale 0-100 (opzionale, anello nella card)",
           "image_url": "Immagine elettrodomestico personalizzata (opzionale, es. /local/lavatrice.png o URL; vuoto = illustrazione integrata)",
           "door_entity": "Sensore porta (opzionale, reset automatico)",
-          "power_entity": "Sensore potenza istantanea W (opzionale, fallback)",
+          "power_entity": "Sensore consumo istantaneo W/kW (opzionale, rilevamento ciclo + gestione carichi)",
           "running_values": "Valori di stato 'in funzione' (separati da virgola, vuoto = predefiniti)",
           "start_entity": "Entità comando avvio (button/switch, opzionale)",
           "pause_entity": "Entità comando pausa (button/switch, opzionale)",
@@ -37,7 +37,7 @@
           "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)",
           "load_pausable": "Pausabile da gestione carichi",
           "load_priority": "Priorita gestione carichi (1 = piu importante, si pausa per ultimo)",
-          "typical_power_w": "Potenza tipica W (opzionale, per ripresa gestione carichi)"
+          "typical_power_w": "Potenza tipica W (opzionale, stima ripresa solo se manca il sensore consumo)"
         }
       },
       "user": {
@@ -82,7 +82,7 @@
           "progress_entity": "Sensore avanzamento percentuale 0-100 (opzionale, anello nella card)",
           "image_url": "Immagine elettrodomestico personalizzata (opzionale, es. /local/lavatrice.png o URL; vuoto = illustrazione integrata)",
           "door_entity": "Sensore porta (opzionale, reset automatico)",
-          "power_entity": "Sensore potenza istantanea W (opzionale, fallback)",
+          "power_entity": "Sensore consumo istantaneo W/kW (opzionale, rilevamento ciclo + gestione carichi)",
           "running_values": "Valori di stato 'in funzione' (separati da virgola, vuoto = predefiniti)",
           "start_entity": "Entità comando avvio (button/switch, opzionale)",
           "pause_entity": "Entità comando pausa (button/switch, opzionale)",
@@ -105,7 +105,7 @@
           "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)",
           "load_pausable": "Pausabile da gestione carichi",
           "load_priority": "Priorita gestione carichi (1 = piu importante, si pausa per ultimo)",
-          "typical_power_w": "Potenza tipica W (opzionale, per ripresa gestione carichi)"
+          "typical_power_w": "Potenza tipica W (opzionale, stima ripresa solo se manca il sensore consumo)"
         }
       }
     }
