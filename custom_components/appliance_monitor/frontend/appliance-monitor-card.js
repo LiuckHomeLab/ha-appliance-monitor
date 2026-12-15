@@ -626,9 +626,11 @@ const PRESET_ICONS = {
   cleaning:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>',
   away:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>',
   comfort:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/></svg>',
+  none:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>',
+  boost:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg>',
   sleep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></svg>',
 };
-const PRESET_COLORS = {auto:"#22c55e",eco:"#16a34a",holiday:"#3896f8",manual:"#f59e0b",party:"#f97316",cleaning:"#38bdf8",away:"#94a3b8",comfort:"#ec4899",sleep:"#6366f1"};
+const PRESET_COLORS = {auto:"#22c55e",eco:"#16a34a",holiday:"#3896f8",manual:"#f59e0b",party:"#f97316",cleaning:"#38bdf8",away:"#94a3b8",comfort:"#ec4899",sleep:"#6366f1",none:"#94a3b8",boost:"#f97316"};
 
 function climateIllustration(mode, color, display, uid){
   const active=mode!=="off";
@@ -946,7 +948,7 @@ class ApplianceClimateCard extends HTMLElement {
         ${mode===m&&m!=="off"?`style="background:${CLIMATE_COLORS[m]||color}"`:""}
         data-mode="${m}">${CLIMATE_ICONS[m]||""}<span>${esc(t.modes[m]||m)}</span></button>`).join("")}
     </div>`:""}
-    ${presets.length>1?`<div class="ac-modes" style="grid-template-columns:repeat(${presets.length},1fr)">${presets.map(pr=>
+    ${presets.length>1?`<div style="margin:20px 2px 8px;font-size:11px;letter-spacing:1px;color:var(--secondary-text-color)">${esc(t.preset).toUpperCase()}</div><div class="ac-modes" style="grid-template-columns:repeat(${presets.length},1fr)">${presets.map(pr=>
       `<button class="ac-mode ${attrs.preset_mode===pr?"active":""}"
         ${attrs.preset_mode===pr?`style="background:${PRESET_COLORS[pr]||color}"`:""}
         data-preset="${esc(pr)}">${PRESET_ICONS[pr]||""}<span>${esc(t.presetModes[pr]||pr)}</span></button>`).join("")}
