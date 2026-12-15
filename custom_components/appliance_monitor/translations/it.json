@@ -36,7 +36,8 @@
           "maintenance_threshold": "Soglia countdown manutenzione (cicli rimanenti, allarme a soglia o sotto)",
           "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)",
           "load_pausable": "Pausabile da gestione carichi",
-          "load_priority": "Priorita gestione carichi (1 = piu importante, si pausa per ultimo)"
+          "load_priority": "Priorita gestione carichi (1 = piu importante, si pausa per ultimo)",
+          "typical_power_w": "Potenza tipica W (opzionale, per ripresa gestione carichi)"
         }
       },
       "user": {
@@ -103,7 +104,8 @@
           "maintenance_threshold": "Soglia countdown manutenzione (cicli rimanenti, allarme a soglia o sotto)",
           "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)",
           "load_pausable": "Pausabile da gestione carichi",
-          "load_priority": "Priorita gestione carichi (1 = piu importante, si pausa per ultimo)"
+          "load_priority": "Priorita gestione carichi (1 = piu importante, si pausa per ultimo)",
+          "typical_power_w": "Potenza tipica W (opzionale, per ripresa gestione carichi)"
         }
       }
     }

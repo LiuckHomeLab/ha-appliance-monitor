@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.4.18"
+VERSION = "0.4.19"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -157,6 +157,7 @@ ENTRY_KIND_APPLIANCE = "appliance"
 ENTRY_KIND_HOME = "home"
 CONF_LOAD_PAUSABLE = "load_pausable"
 CONF_LOAD_PRIORITY = "load_priority"
+CONF_TYPICAL_POWER_W = "typical_power_w"
 CONF_HOME_POWER_ENTITY = "home_power_entity"
 CONF_MAX_POWER_W = "max_power_w"
 CONF_THRESHOLD_PCT = "threshold_pct"

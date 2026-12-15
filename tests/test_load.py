@@ -126,3 +126,75 @@ def test_forget_missing():
     m.paused = {"a", "gone"}
     m.forget_missing({"a"})
     assert m.paused == {"a"}
+
+
+def test_resume_headroom_fit_and_no_fit():
+    # Soglia 2700: lavatrice stimata 800W riprende solo sotto 1900.
+    loads = [cand("a", "Lavatrice", 10, typical_power_w=800)]
+    m = manager(max_power_w=3000, under_minutes=1)
+    m.paused = {"a": {"estimated_draw_w": 800, "paused_at": 0,
+                      "estimate_source": "typical"}}
+    assert m.update(2000, 0, loads) is None
+    assert m.update(2000, 61, loads) is None      # 2000+800 > 2700
+    assert m.paused == {"a"}
+    action = m.update(1800, 70, loads)            # 1800+800 < 2700
+    assert action[0] == "resume" and m.paused == set()
+
+
+def test_resume_picks_highest_priority_that_fits():
+    loads = [cand("a", "Lavatrice", 10, typical_power_w=2000),
+             cand("b", "Asciugatrice", 50, typical_power_w=500)]
+    paused = {"a": load.PausedInfo(estimated_draw_w=2000),
+              "b": load.PausedInfo(estimated_draw_w=500)}
+    # 1500+2000 non rientra, 1500+500 si': riprende b.
+    assert load.pick_resume(loads, {"a", "b"}, power_w=1500,
+                            threshold_w=2700, estimates=paused).entry_id == "b"
+    assert load.pick_resume(loads, {"a", "b"}, power_w=500,
+                            threshold_w=2700, estimates=paused).entry_id == "a"
+
+
+def test_resume_unknown_estimate_fallback():
+    loads = [cand("a", "Lavatrice", 10)]
+    m = manager(max_power_w=3000, under_minutes=1)
+    m.paused = {"a"}
+    m.update(2600, 0, loads)
+    action = m.update(2600, 61, loads)  # stima ignota: come prima
+    assert action[0] == "resume"
+
+
+def test_pause_records_typical_and_drop_estimation():
+    loads = [cand("a", "Lavatrice", 10, typical_power_w=800),
+             cand("b", "Asciugatrice", 50)]
+    m = manager(max_power_w=3000, over_minutes=1)
+    m.update(3200, 0, loads)
+    assert m.update(3200, 61, loads)[1].entry_id == "b"  # priorita' bassa
+    info = m.paused_info["b"]
+    assert info.estimated_draw_w is None and info.power_before_w == 3200
+    m.update(2300, 61 + 45, loads)  # calo 900W dopo 45s
+    assert m.paused_info["b"].estimated_draw_w == 900
+    assert m.paused_info["b"].estimate_source == "drop"
+    # Stima tipica registrata subito.
+    m2 = manager(max_power_w=3000, over_minutes=1)
+    m2.update(3200, 0, [loads[0]])
+    m2.update(3200, 61, [loads[0]])
+    assert m2.paused_info["a"].estimated_draw_w == 800
+    assert m2.paused_info["a"].estimate_source == "typical"
+
+
+def test_estimate_from_drop_sanity():
+    assert load.estimate_from_drop(3200, 2300, 3000) == 900
+    assert load.estimate_from_drop(3200, 3180, 3000) is None   # rumore
+    assert load.estimate_from_drop(3200, 3300, 3000) is None   # salita
+    assert load.estimate_from_drop(None, 2300, 3000) is None
+
+
+def test_persistence_migration_old_list_format():
+    restored = LoadManager.from_dict({"paused": ["a", "b"]})
+    assert restored.paused == {"a", "b"}
+    assert restored.paused_info["a"].estimated_draw_w is None
+    m = manager()
+    m.paused = {"a": {"estimated_draw_w": 800, "paused_at": 123,
+                      "power_before_w": 3200, "estimate_source": "drop"}}
+    again = LoadManager.from_dict(m.to_dict())
+    assert again.paused_info["a"].estimated_draw_w == 800
+    assert again.paused_info["a"].estimate_source == "drop"

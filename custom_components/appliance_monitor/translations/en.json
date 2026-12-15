@@ -36,7 +36,8 @@
           "maintenance_threshold": "Maintenance countdown threshold (cycles left, alarm at or below)",
           "maintenance_alarm_values": "Maintenance alarm values for text sensors (comma-separated, empty = defaults)",
           "load_pausable": "Pausable by load management",
-          "load_priority": "Load priority (1 = most important, paused last)"
+          "load_priority": "Load priority (1 = most important, paused last)",
+          "typical_power_w": "Typical power W (optional, for load-management resume headroom)"
         }
       },
       "user": {
@@ -103,7 +104,8 @@
           "maintenance_threshold": "Maintenance countdown threshold (cycles left, alarm at or below)",
           "maintenance_alarm_values": "Maintenance alarm values for text sensors (comma-separated, empty = defaults)",
           "load_pausable": "Pausable by load management",
-          "load_priority": "Load priority (1 = most important, paused last)"
+          "load_priority": "Load priority (1 = most important, paused last)",
+          "typical_power_w": "Typical power W (optional, for load-management resume headroom)"
         }
       }
     }

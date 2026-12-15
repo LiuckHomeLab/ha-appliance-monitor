@@ -35,6 +35,7 @@ from .const import (
     CONF_REMOTE_CONTROL_ENTITY,
     CONF_START_ENTITY,
     CONF_THRESHOLD_PCT,
+    CONF_TYPICAL_POWER_W,
     CONF_UNDER_MINUTES,
     DEFAULT_LOAD_PRIORITY,
     DEFAULT_MAX_POWER_W,
@@ -130,6 +131,11 @@ class HomeCoordinator:
                     has_resume_command=self._command_available(
                         cfg.get(CONF_START_ENTITY)
                     ),
+                    typical_power_w=(
+                        float(cfg[CONF_TYPICAL_POWER_W])
+                        if cfg.get(CONF_TYPICAL_POWER_W)
+                        else None
+                    ),
                 )
             )
         return result
@@ -143,20 +149,35 @@ class HomeCoordinator:
     @property
     def loads_status(self) -> list[dict]:
         paused = self.manager.paused
-        return [
-            {
-                "entry_id": c.entry_id,
-                "name": c.name,
-                "priority": c.priority,
-                "running": c.running,
-                "pausable": c.pausable,
-                "paused_by_load_manager": c.entry_id in paused,
-                "remote_ok": c.remote_ok,
-                "can_pause": c.can_pause,
-                "has_resume_command": c.has_resume_command,
-            }
-            for c in sorted(self.candidates(), key=lambda c: (c.priority, c.name))
-        ]
+        result = []
+        for c in sorted(self.candidates(), key=lambda c: (c.priority, c.name)):
+            info = self.manager.paused_info.get(c.entry_id)
+            estimated = (
+                info.estimated_draw_w if info else None
+            ) or c.typical_power_w
+            result.append(
+                {
+                    "entry_id": c.entry_id,
+                    "name": c.name,
+                    "priority": c.priority,
+                    "running": c.running,
+                    "pausable": c.pausable,
+                    "paused_by_load_manager": c.entry_id in paused,
+                    "remote_ok": c.remote_ok,
+                    "can_pause": c.can_pause,
+                    "has_resume_command": c.has_resume_command,
+                    "typical_power_w": c.typical_power_w,
+                    "estimated_draw_w": estimated,
+                    "estimate_source": info.estimate_source if info else None,
+                    "paused_at": info.paused_at if info else None,
+                    "resume_below_w": (
+                        round(self.manager.threshold_w - estimated)
+                        if estimated
+                        else None
+                    ),
+                }
+            )
+        return result
 
     async def async_start(self) -> None:
         stored = await self._store.async_load() or {}
@@ -210,18 +231,26 @@ class HomeCoordinator:
         candidates = self.candidates()
         self.manager.forget_missing({c.entry_id for c in candidates})
         self.manager.forget_stopped(candidates)
+        estimates_before = {
+            entry_id: info.estimated_draw_w
+            for entry_id, info in self.manager.paused_info.items()
+        }
         action = self.manager.update(
             self.power_w, dt_util.utcnow().timestamp(), candidates
         )
         if action is not None:
             kind, target = action
-            self.hass.async_create_task(self._async_act(kind, target))
+            self.hass.async_create_task(
+                self._async_act(
+                    kind, target, estimates_before.get(target.entry_id)
+                )
+            )
             self.hass.async_create_task(
                 self._store.async_save(self.manager.to_dict())
             )
         self._notify_listeners()
 
-    async def _async_act(self, kind: str, target: LoadCandidate) -> None:
+    async def _async_act(self, kind: str, target: LoadCandidate, estimated_before=None) -> None:
         coord = self.hass.data.get(DOMAIN, {}).get(target.entry_id)
         if coord is None:
             return
@@ -246,12 +275,16 @@ class HomeCoordinator:
             return
         power = self.power_w
         threshold = self.manager.threshold_w
+        info = self.manager.paused_info.get(target.entry_id)
+        estimated = estimated_before or (info.estimated_draw_w if info else None) or target.typical_power_w
+        # In ripresa l'info e' gia' stata rimossa dal manager: usa tipica.
+        est_txt = f" (~{estimated:.0f} W stimati)" if estimated else "" 
         power_txt = f"{power / 1000:.2f} kW" if power is not None else "?"
         if kind == ACTION_PAUSE:
             icon = "⏸️"
             verb = "in pausa automatica" if target.has_resume_command else "arrestata automaticamente (ultima risorsa, ciclo da riavviare a mano)"
             message = (
-                f"{target.name} {verb}: potenza casa {power_txt} "
+                f"{target.name} {verb}{est_txt}: potenza casa {power_txt} "
                 f"sopra la soglia di {threshold / 1000:.2f} kW "
                 f"({self.manager.threshold_pct:.0f}% di "
                 f"{self.manager.max_power_w / 1000:.1f} kW)."
@@ -260,8 +293,13 @@ class HomeCoordinator:
         else:
             icon = "▶️"
             message = (
-                f"{target.name} ripreso: potenza casa {power_txt} sotto la "
-                f"soglia di {threshold / 1000:.2f} kW."
+                f"{target.name} ripreso{est_txt}: potenza casa {power_txt} "
+                f"sotto la soglia di {threshold / 1000:.2f} kW"
+                + (
+                    f", con margine per i suoi ~{estimated:.0f} W."
+                    if estimated
+                    else "."
+                )
             )
             event = EVENT_LOAD_RESUMED
         self.hass.bus.async_fire(
@@ -271,6 +309,7 @@ class HomeCoordinator:
                 "entry_id": target.entry_id,
                 "priority": target.priority,
                 "power_w": power,
+                "estimated_draw_w": estimated,
                 "threshold_w": threshold,
                 "max_power_w": self.manager.max_power_w,
             },

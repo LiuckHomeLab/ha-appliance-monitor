@@ -5,7 +5,11 @@ della potenza massima del contatore). Sopra soglia per abbastanza
 tempo si mette in pausa l'elettrodomestico pausabile in funzione con
 priorita' piu' bassa (numero piu' alto = meno importante: priorita' 1
 e' il piu' importante e si pausa per ultimo). Sotto soglia per
-abbastanza tempo si riprende in ordine inverso, uno alla volta.
+abbastanza tempo si riprende in ordine inverso, uno alla volta, ma
+solo se potenza attuale + consumo stimato dell'elettrodomestico in
+pausa resta sotto soglia (idea Luca 15/12/2026): alla pausa si segna
+quanto stava consumando (potenza tipica configurata, oppure calo di
+potenza casa misurato dopo la pausa).
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ class LoadCandidate:
     remote_ok: bool = True
     has_pause_command: bool = False
     has_resume_command: bool = False
+    typical_power_w: float | None = None
 
     @property
     def can_pause(self) -> bool:
@@ -52,12 +57,76 @@ def pick_pause(candidates: list[LoadCandidate], paused: set[str]) -> LoadCandida
     return sorted(eligible, key=lambda c: (-c.priority, c.name.lower()))[0]
 
 
-def pick_resume(candidates: list[LoadCandidate], paused: set[str]) -> LoadCandidate | None:
-    """Ripresa in ordine inverso: prima il piu' importante tra i pausati."""
+@dataclass
+class PausedInfo:
+    """Consumo stimato al momento della pausa."""
+
+    estimated_draw_w: float | None = None
+    paused_at: float | None = None
+    power_before_w: float | None = None
+    estimate_source: str | None = None  # "typical" | "drop" | None
+
+    def to_dict(self) -> dict:
+        return {
+            "estimated_draw_w": self.estimated_draw_w,
+            "paused_at": self.paused_at,
+            "power_before_w": self.power_before_w,
+            "estimate_source": self.estimate_source,
+        }
+
+    @classmethod
+    def from_dict(cls, data) -> "PausedInfo":
+        if not isinstance(data, dict):
+            return cls()
+        return cls(
+            estimated_draw_w=data.get("estimated_draw_w"),
+            paused_at=data.get("paused_at"),
+            power_before_w=data.get("power_before_w"),
+            estimate_source=data.get("estimate_source"),
+        )
+
+
+def estimate_from_drop(power_before_w, power_after_w, max_power_w=None):
+    """Stima dal calo di potenza casa dopo la pausa, se sensata."""
+    if power_before_w is None or power_after_w is None:
+        return None
+    drop = power_before_w - power_after_w
+    if drop < 50:  # troppo piccolo: rumore / altri carichi
+        return None
+    if max_power_w and drop > max_power_w:
+        return None
+    return drop
+
+
+def fits_headroom(power_w, estimated_draw_w, threshold_w) -> bool:
+    """True se riprendendo si resta sotto soglia (o stima ignota)."""
+    if estimated_draw_w is None or power_w is None:
+        return True  # fallback: comportamento precedente
+    return power_w + estimated_draw_w < threshold_w
+
+
+def pick_resume(candidates, paused, power_w=None, threshold_w=None,
+                estimates=None):
+    """Ripresa: piu' importante tra i pausati che rientra nel margine.
+
+    estimates: dict entry_id -> PausedInfo (o None). Senza power/
+    threshold si comporta come prima (solo priorita').
+    """
     eligible = [c for c in candidates if c.entry_id in paused and c.can_resume]
     if not eligible:
         return None
-    return sorted(eligible, key=lambda c: (c.priority, c.name.lower()))[0]
+    ordered = sorted(eligible, key=lambda c: (c.priority, c.name.lower()))
+    if power_w is None or threshold_w is None:
+        return ordered[0]
+    estimates = estimates or {}
+    for c in ordered:
+        info = estimates.get(c.entry_id)
+        est = info.estimated_draw_w if info else None
+        if est is None:
+            est = c.typical_power_w
+        if fits_headroom(power_w, est, threshold_w):
+            return c
+    return None
 
 
 @dataclass
@@ -75,9 +144,27 @@ class LoadManager:
     threshold_pct: float = 90.0
     over_minutes: float = 2.0
     under_minutes: float = 5.0
-    paused: set[str] = field(default_factory=set)
+    _paused: dict = field(default_factory=dict)
     _over_since: float | None = None
     _under_since: float | None = None
+
+    @property
+    def paused(self) -> set[str]:
+        return set(self._paused)
+
+    @paused.setter
+    def paused(self, value) -> None:
+        if isinstance(value, dict):
+            self._paused = {
+                k: (v if isinstance(v, PausedInfo) else PausedInfo.from_dict(v))
+                for k, v in value.items()
+            }
+        else:
+            self._paused = {entry_id: PausedInfo() for entry_id in (value or [])}
+
+    @property
+    def paused_info(self) -> dict:
+        return self._paused
 
     @property
     def threshold_w(self) -> float:
@@ -98,6 +185,7 @@ class LoadManager:
             self._over_since = None
             self._under_since = None
             return None
+        self._measure_drops(power_w, now)
         if power_w > self.threshold_w:
             self._under_since = None
             if self._over_since is None:
@@ -111,7 +199,12 @@ class LoadManager:
             self._over_since = now
             if target is None:
                 return None
-            self.paused.add(target.entry_id)
+            self._paused[target.entry_id] = PausedInfo(
+                estimated_draw_w=target.typical_power_w,
+                paused_at=now,
+                power_before_w=power_w,
+                estimate_source="typical" if target.typical_power_w else None,
+            )
             return (ACTION_PAUSE, target)
         # Sotto soglia.
         self._over_since = None
@@ -123,31 +216,59 @@ class LoadManager:
             return None
         if now - self._under_since < self.under_minutes * 60:
             return None
-        target = pick_resume(candidates, self.paused)
-        self._under_since = now
+        target = pick_resume(
+            candidates, self.paused, power_w=power_w,
+            threshold_w=self.threshold_w, estimates=self._paused,
+        )
         if target is None:
+            # Nessuno rientra nel margine: non azzerare il timer,
+            # ricontrolla al prossimo giro appena cala la potenza.
             return None
-        self.paused.discard(target.entry_id)
+        self._under_since = now
+        self._paused.pop(target.entry_id, None)
         return (ACTION_RESUME, target)
+
+    def _measure_drops(self, power_w: float, now: float) -> None:
+        """Stima dal calo 30-180s dopo la pausa, se non gia' nota."""
+        for info in self._paused.values():
+            if info.estimated_draw_w is not None or info.paused_at is None:
+                continue
+            elapsed = now - info.paused_at
+            if 30 <= elapsed <= 180:
+                drop = estimate_from_drop(
+                    info.power_before_w, power_w, self.max_power_w
+                )
+                if drop is not None:
+                    info.estimated_draw_w = drop
+                    info.estimate_source = "drop"
 
     def forget_missing(self, known_entry_ids: set[str]) -> None:
         """Dimentica pausati rimossi/riconfigurati."""
-        self.paused &= known_entry_ids
+        self._paused = {
+            k: v for k, v in self._paused.items() if k in known_entry_ids
+        }
 
     def forget_stopped(self, candidates: list[LoadCandidate]) -> None:
         """Dimentica arrestati senza ripresa (es. lavastoviglie spenta
         come ultima risorsa): non possono riprendere, e restare nel set
         li escluderebbe per sempre dalle azioni future."""
         for c in candidates:
-            if c.entry_id in self.paused and not c.running and not c.has_resume_command:
-                self.paused.discard(c.entry_id)
+            if c.entry_id in self._paused and not c.running and not c.has_resume_command:
+                self._paused.pop(c.entry_id, None)
 
     def to_dict(self) -> dict:
-        return {"paused": sorted(self.paused)}
+        return {
+            "paused": {
+                entry_id: info.to_dict()
+                for entry_id, info in sorted(self._paused.items())
+            }
+        }
 
     @classmethod
     def from_dict(cls, data: dict | None, **kwargs) -> "LoadManager":
         manager = cls(**kwargs)
         if data:
-            manager.paused = set(data.get("paused") or [])
+            paused = data.get("paused") or {}
+            # Formato vecchio: lista di entry_id senza stime.
+            manager.paused = paused
         return manager

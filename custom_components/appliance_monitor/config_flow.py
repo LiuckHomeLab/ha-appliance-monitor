@@ -40,6 +40,7 @@ from .const import (
     CONF_MAX_POWER_W,
     CONF_OVER_MINUTES,
     CONF_THRESHOLD_PCT,
+    CONF_TYPICAL_POWER_W,
     CONF_UNDER_MINUTES,
     CONF_PAUSE_ENTITY,
     CONF_POWER_START,
@@ -92,6 +93,7 @@ APPLIANCE_OPTIONAL_KEYS = (
     CONF_PRODUCT_ALARM_VALUES,
     CONF_MAINTENANCE_ENTITIES,
     CONF_MAINTENANCE_ALARM_VALUES,
+    CONF_TYPICAL_POWER_W,
 )
 
 HOME_OPTIONAL_KEYS = (
@@ -251,6 +253,10 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
                 CONF_LOAD_PRIORITY,
                 default=defaults.get(CONF_LOAD_PRIORITY, DEFAULT_LOAD_PRIORITY),
             ): _number(1, 999, ""),
+            # Potenza tipica: alla pausa la gestione carichi se la segna
+            # e riprende solo se potenza attuale + tipica < soglia.
+            # Vuota = stima dal calo di potenza casa dopo la pausa.
+            _optional(CONF_TYPICAL_POWER_W, defaults): _number(0, 10000, "W"),
         }
     )
 
