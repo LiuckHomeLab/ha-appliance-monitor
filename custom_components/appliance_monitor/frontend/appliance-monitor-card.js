@@ -1153,27 +1153,25 @@ class ApplianceCoverCard extends HTMLElement {
         <div style="font-size:12px;color:var(--secondary-text-color);margin-top:3px">${labels[state]||esc(state)}</div></div>
         <span style="border-radius:99px;padding:7px 11px;font-size:10px;font-weight:750;letter-spacing:.3px;background:var(--secondary-background-color);color:${color}">● ${(labels[state]||state).toUpperCase()}</span>
       </div>
-      <svg viewBox="0 0 260 140" style="width:100%;height:150px;margin-top:6px">
-        <defs>
-          <linearGradient id="ac-door" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#e2e8f0"/><stop offset=".5" stop-color="#94a3b8"/><stop offset="1" stop-color="#64748b"/>
-          </linearGradient>
-          <linearGradient id="ac-inside" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#1e293b"/><stop offset="1" stop-color="#0f172a"/>
-          </linearGradient>
-        </defs>
-        <path d="M18 132 L52 22 H208 L242 132" fill="none" stroke="var(--divider-color)" stroke-width="7" stroke-linejoin="round"/>
-        <rect x="48" y="26" width="164" height="104" fill="url(#ac-inside)"/>
-        ${open?`<g opacity=".9"><path d="M78 108 q6-20 26-24 l14-12 q4-3 10-3 h18 q7 0 12 5 l12 12 q18 3 22 22 l-4 8 H82 Z" fill="#334155"/><circle cx="102" cy="114" r="11" fill="#0f172a" stroke="#475569" stroke-width="4"/><circle cx="172" cy="114" r="11" fill="#0f172a" stroke="#475569" stroke-width="4"/><rect x="118" y="76" width="34" height="14" rx="3" fill="#7dd3fc" opacity=".65"/></g>`:""}
-        <g style="transition:transform .8s ease" transform="translate(0 ${open?-78:0})">
-          ${[0,1,2,3].map(i=>`<g><rect x="52" y="${30+i*25}" width="156" height="21" rx="4" fill="url(#ac-door)"/>
-            ${i===0?[0,1,2,3].map(j=>`<rect x="${64+j*38}" y="35" width="28" height="11" rx="3" fill="#bae6fd" opacity=".8"/>`).join(""):""}
-            <line x1="56" y1="${49+i*25}" x2="204" y2="${49+i*25}" stroke="#475569" stroke-width="1.5" opacity=".55"/></g>`).join("")}
-          <rect x="116" y="116" width="28" height="6" rx="3" fill="#334155"/>
-        </g>
-        <line x1="30" y1="132" x2="230" y2="132" stroke="var(--divider-color)" stroke-width="4" stroke-linecap="round"/>
-      </svg>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:center;margin-top:12px">
+        <div style="background:var(--secondary-background-color);border-radius:18px;padding:14px 10px">
+          <svg viewBox="0 0 200 130" style="width:100%;height:118px">
+            <rect x="22" y="14" width="156" height="102" rx="8" fill="#0f172a"/>
+            ${open?`<path d="M58 100 q5-16 21-19 l11-10 q3-3 8-3 h15 q6 0 10 4 l10 10 q15 2 18 18 l-3 7 H61 Z" fill="#334155"/><circle cx="78" cy="105" r="9" fill="#0f172a" stroke="#475569" stroke-width="3"/><circle cx="134" cy="105" r="9" fill="#0f172a" stroke="#475569" stroke-width="3"/>`:""}
+            <g style="transition:transform .8s ease" transform="translate(0 ${open?-72:0})">
+              ${[0,1,2,3].map(i=>`<rect x="26" y="${18+i*24}" width="148" height="20" rx="4" fill="#cbd5e1"/>
+                ${i===0?[0,1,2,3].map(j=>`<rect x="${36+j*36}" y="23" width="26" height="10" rx="3" fill="#7dd3fc"/>`).join(""):""}`).join("")}
+            </g>
+          </svg>
+        </div>
+        <div style="text-align:center">
+          <div style="width:118px;height:118px;margin:auto;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(closest-side,var(--ha-card-background,var(--card-background-color)) 78%,transparent 79%),conic-gradient(${color} ${open?100:12}%,var(--divider-color) 0)">
+            <div style="font-size:17px;font-weight:800">${labels[state]||esc(state)}</div>
+            <div style="font-size:9px;letter-spacing:1px;color:var(--secondary-text-color)">STATO</div>
+          </div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-top:14px">
         <button data-cover="open_cover" ${state==="open"?"disabled":""} style="border:0;border-radius:14px;padding:13px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"var(--secondary-background-color)":"#ef4444"};color:${open?"var(--secondary-text-color)":"#fff"}">▲<br><small>Apri</small></button>
         <button data-cover="stop_cover" style="border:0;border-radius:14px;padding:13px 6px;cursor:pointer;font:inherit;font-weight:700;background:var(--secondary-background-color);color:var(--primary-text-color)">■<br><small>Stop</small></button>
         <button data-cover="close_cover" ${state==="closed"?"disabled":""} style="border:0;border-radius:14px;padding:13px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"#22c55e":"var(--secondary-background-color)"};color:${open?"#fff":"var(--secondary-text-color)"}">▼<br><small>Chiudi</small></button>

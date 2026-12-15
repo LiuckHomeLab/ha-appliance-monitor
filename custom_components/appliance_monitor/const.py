@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.4.10"
+VERSION = "0.4.11"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
