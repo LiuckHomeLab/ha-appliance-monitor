@@ -749,20 +749,31 @@ class ApplianceClimateCard extends HTMLElement {
     overlay.addEventListener("click",e=>{if(e.target===overlay)close();});
     overlay.querySelector("#ac-hist-close").addEventListener("click",close);
     try{
-      const path=`history/period/${start.toISOString()}?filter_entity_id=${encodeURIComponent(this._config.entity)}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`;
+      /* Niente minimal_response/no_attributes: serve hvac_action, perché
+       * lo stato climate resta heat/cool anche da idle sopra/sotto target
+       * e lo storico mostrerebbe la zona accesa tutto il giorno. */
+      const path=`history/period/${start.toISOString()}?filter_entity_id=${encodeURIComponent(this._config.entity)}&end_time=${encodeURIComponent(end.toISOString())}`;
       const data=await this._hass.callApi("GET",path);
       const rows=(Array.isArray(data)&&data[0])||[];
       const body=overlay.querySelector("#ac-hist-body");
       if(!rows.length){ body.textContent="Nessun dato nelle ultime 24 ore."; return; }
       const t0=start.getTime(), span=end.getTime()-t0;
       const segs=[]; let onMs=0;
+      const ACTIVE=["heating","cooling","drying","fan","preheating","defrosting"];
       for(let i=0;i<rows.length;i++){
-        const from=Math.max(t0,new Date(rows[i].last_changed).getTime());
-        const to=i+1<rows.length?new Date(rows[i+1].last_changed).getTime():end.getTime();
+        /* last_updated, non last_changed: hvac_action cambia negli
+         * attributi mentre lo stato (heat/cool) resta uguale. */
+        const stamp=r=>new Date(r.last_updated||r.last_changed).getTime();
+        const from=Math.max(t0,stamp(rows[i]));
+        const to=i+1<rows.length?stamp(rows[i+1]):end.getTime();
         if(to<=from) continue;
-        const on=rows[i].state!=="off"&&rows[i].state!=="unavailable"&&rows[i].state!=="unknown";
+        const action=rows[i].attributes&&rows[i].attributes.hvac_action;
+        const on=action?ACTIVE.includes(action)
+          :rows[i].state!=="off"&&rows[i].state!=="unavailable"&&rows[i].state!=="unknown";
         if(on) onMs+=to-from;
-        segs.push({from,to,on,state:rows[i].state});
+        const prev=segs[segs.length-1];
+        if(prev&&prev.on===on&&prev.to===from) prev.to=to;
+        else segs.push({from,to,on,state:action||rows[i].state});
       }
       const bars=segs.map(sg=>{
         const left=((sg.from-t0)/span*100).toFixed(2), width=Math.max(.4,(sg.to-sg.from)/span*100).toFixed(2);
@@ -776,11 +787,14 @@ class ApplianceClimateCard extends HTMLElement {
       const events=segs.filter((sg,i)=>i===0||sg.on!==segs[i-1].on).slice(-12).reverse().map(sg=>{
         const fmt=d=>new Date(d).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
         return `<div style="display:flex;justify-content:space-between;padding:9px 12px;border-radius:12px;background:var(--secondary-background-color);margin-top:7px">
-          <span>${sg.on?"🔥 Acceso":"○ Spento"}</span><strong style="color:var(--primary-text-color)">${fmt(sg.from)}</strong></div>`;
+          <span style="color:${sg.on?"#f97316":"inherit"}">${sg.on?"● Acceso":"○ Spento"}</span><strong style="color:var(--primary-text-color)">${fmt(sg.from)}</strong></div>`;
       }).join("");
+      const onMin=Math.round(onMs/60000);
+      const onLabel=onMin<60?`${onMin} min`
+        :`${Math.floor(onMin/60)} h${onMin%60?` ${onMin%60} min`:""}`;
       body.innerHTML=`
         <div style="display:flex;gap:9px">
-          <div style="flex:1;background:var(--secondary-background-color);border-radius:14px;padding:11px 13px"><div style="font-size:10px">TEMPO ACCESO</div><strong style="font-size:17px;color:var(--primary-text-color)">${(onMs/3600000).toFixed(1).replace(".",",")} h</strong></div>
+          <div style="flex:1;background:var(--secondary-background-color);border-radius:14px;padding:11px 13px"><div style="font-size:10px">TEMPO ACCESO</div><strong style="font-size:17px;color:var(--primary-text-color)">${onLabel}</strong></div>
           <div style="flex:1;background:var(--secondary-background-color);border-radius:14px;padding:11px 13px"><div style="font-size:10px">ACCENSIONI</div><strong style="font-size:17px;color:var(--primary-text-color)">${segs.filter((sg,i)=>sg.on&&(i===0||!segs[i-1].on)).length}</strong></div>
         </div>
         <div style="position:relative;height:34px;margin-top:18px;border-radius:8px;background:var(--secondary-background-color);overflow:hidden">${bars}</div>
