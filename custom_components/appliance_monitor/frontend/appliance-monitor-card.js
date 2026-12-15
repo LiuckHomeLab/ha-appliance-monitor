@@ -1036,12 +1036,12 @@ const HOME_TEXT = {
   it:{title:"Casa",power:"Potenza casa",limit:"Limite contatore",threshold:"Soglia",
     ok:"● OK",over:"● SOPRA SOGLIA",paused:"⏸ CARICHI IN PAUSA",
     running:"in funzione",pausedLoad:"in pausa (gestione carichi)",
-    idle:"in attesa",priority:"priorità",noLoads:"Nessun elettrodomestico pausabile",
+    idle:"ferma",priority:"priorità",noLoads:"Nessun elettrodomestico pausabile",nextNone:"Prossima azione: nessuna",nextPause:"Prossima azione: pausa",nextStop:"Prossima azione: arresto (ultima risorsa)",noRemote:"Smart Control spento",
     unavailable:"Sensore potenza non disponibile"},
   en:{title:"Home",power:"Home power",limit:"Meter limit",threshold:"Threshold",
     ok:"● OK",over:"● OVER THRESHOLD",paused:"⏸ LOADS PAUSED",
     running:"running",pausedLoad:"paused (load management)",
-    idle:"idle",priority:"priority",noLoads:"No pausable appliances",
+    idle:"idle",priority:"priority",noLoads:"No pausable appliances",nextNone:"Next action: none",nextPause:"Next action: pause",nextStop:"Next action: stop (last resort)",noRemote:"Smart Control off",
     unavailable:"Power sensor unavailable"},
 };
 class ApplianceHomeCard extends HTMLElement {
@@ -1075,8 +1075,11 @@ class ApplianceHomeCard extends HTMLElement {
     const thrPct=Math.min(100,thr/max*100);
     const barColor=over?"#dc2626":(pct>thrPct*0.85?"#d97706":"#16a34a");
     const fmt=(w)=>w==null?"—":(w>=1000?(w/1000).toFixed(2)+" kW":Math.round(w)+" W");
-    const rows=loads.length?loads.map((l)=>{
-      const state=l.paused_by_load_manager?t.pausedLoad:(l.running?t.running:t.idle);
+    const ordered=[...loads].sort((x,y)=>y.priority-x.priority);
+    const next=ordered.find((l)=>l.can_pause&&!l.paused_by_load_manager);
+    const nextTxt=next?((next.has_resume_command?t.nextPause:t.nextStop)+" "+next.name):t.nextNone;
+    const rows=ordered.length?ordered.map((l)=>{
+      const state=l.paused_by_load_manager?t.pausedLoad:(l.running?(l.remote_ok===false?t.running+" · "+t.noRemote:t.running):t.idle);
       const color=l.paused_by_load_manager?"#d97706":(l.running?"#16a34a":"var(--secondary-text-color)");
       return `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--divider-color)">
         <span>${esc(l.name)} <span style="color:var(--secondary-text-color);font-size:.85em">(${t.priority} ${esc(l.priority)})</span></span>
@@ -1102,6 +1105,7 @@ class ApplianceHomeCard extends HTMLElement {
         <span>${t.threshold} ${fmt(thr)}</span><span>${t.limit} ${fmt(max)}</span>
       </div>
       <div style="margin-top:8px">${rows}</div>
+      <div style="margin-top:10px;color:var(--secondary-text-color);font-size:.9em">${esc(nextTxt)}</div>
     </div></ha-card>`;
   }
 }

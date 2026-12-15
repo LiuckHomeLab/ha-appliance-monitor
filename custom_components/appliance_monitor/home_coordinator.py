@@ -151,6 +151,9 @@ class HomeCoordinator:
                 "running": c.running,
                 "pausable": c.pausable,
                 "paused_by_load_manager": c.entry_id in paused,
+                "remote_ok": c.remote_ok,
+                "can_pause": c.can_pause,
+                "has_resume_command": c.has_resume_command,
             }
             for c in sorted(self.candidates(), key=lambda c: (c.priority, c.name))
         ]
