@@ -1153,12 +1153,25 @@ class ApplianceCoverCard extends HTMLElement {
         <div style="font-size:12px;color:var(--secondary-text-color);margin-top:3px">${labels[state]||esc(state)}</div></div>
         <span style="border-radius:99px;padding:7px 11px;font-size:10px;font-weight:750;letter-spacing:.3px;background:var(--secondary-background-color);color:${color}">● ${(labels[state]||state).toUpperCase()}</span>
       </div>
-      <svg viewBox="0 0 220 120" style="width:100%;height:130px;margin-top:8px">
-        <rect x="25" y="12" width="170" height="96" rx="8" fill="none" stroke="var(--divider-color)" stroke-width="5"/>
-        <g style="transition:transform .6s ease" transform="translate(0 ${open?-34:0})">
-          ${[0,1,2,3].map(i=>`<rect x="33" y="${52+i*14}" width="154" height="10" rx="3" fill="${open?"#fca5a5":"#cbd5e1"}"/>`).join("")}
+      <svg viewBox="0 0 260 140" style="width:100%;height:150px;margin-top:6px">
+        <defs>
+          <linearGradient id="ac-door" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#e2e8f0"/><stop offset=".5" stop-color="#94a3b8"/><stop offset="1" stop-color="#64748b"/>
+          </linearGradient>
+          <linearGradient id="ac-inside" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#1e293b"/><stop offset="1" stop-color="#0f172a"/>
+          </linearGradient>
+        </defs>
+        <path d="M18 132 L52 22 H208 L242 132" fill="none" stroke="var(--divider-color)" stroke-width="7" stroke-linejoin="round"/>
+        <rect x="48" y="26" width="164" height="104" fill="url(#ac-inside)"/>
+        ${open?`<g opacity=".9"><path d="M78 108 q6-20 26-24 l14-12 q4-3 10-3 h18 q7 0 12 5 l12 12 q18 3 22 22 l-4 8 H82 Z" fill="#334155"/><circle cx="102" cy="114" r="11" fill="#0f172a" stroke="#475569" stroke-width="4"/><circle cx="172" cy="114" r="11" fill="#0f172a" stroke="#475569" stroke-width="4"/><rect x="118" y="76" width="34" height="14" rx="3" fill="#7dd3fc" opacity=".65"/></g>`:""}
+        <g style="transition:transform .8s ease" transform="translate(0 ${open?-78:0})">
+          ${[0,1,2,3].map(i=>`<g><rect x="52" y="${30+i*25}" width="156" height="21" rx="4" fill="url(#ac-door)"/>
+            ${i===0?[0,1,2,3].map(j=>`<rect x="${64+j*38}" y="35" width="28" height="11" rx="3" fill="#bae6fd" opacity=".8"/>`).join(""):""}
+            <line x1="56" y1="${49+i*25}" x2="204" y2="${49+i*25}" stroke="#475569" stroke-width="1.5" opacity=".55"/></g>`).join("")}
+          <rect x="116" y="116" width="28" height="6" rx="3" fill="#334155"/>
         </g>
-        <rect x="96" y="${doorY+52}" width="28" height="5" rx="2.5" fill="var(--secondary-text-color)"/>
+        <line x1="30" y1="132" x2="230" y2="132" stroke="var(--divider-color)" stroke-width="4" stroke-linecap="round"/>
       </svg>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px">
         <button data-cover="open_cover" ${state==="open"?"disabled":""} style="border:0;border-radius:14px;padding:13px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"var(--secondary-background-color)":"#ef4444"};color:${open?"var(--secondary-text-color)":"#fff"}">▲<br><small>Apri</small></button>
