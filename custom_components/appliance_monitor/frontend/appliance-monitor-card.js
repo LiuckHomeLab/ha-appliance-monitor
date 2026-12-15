@@ -734,6 +734,63 @@ class ApplianceClimateCard extends HTMLElement {
         `<option value="${esc(o)}" ${o===current?"selected":""}>${esc(labels[o]||prettyValue(o,langOf(this._hass)))}</option>`).join("")}
       </select></div>`;
   }
+  async _showHistory(title,t){
+    const end=new Date(), start=new Date(end.getTime()-24*3600*1000);
+    const overlay=document.createElement("div");
+    overlay.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
+    overlay.innerHTML=`<div style="background:var(--ha-card-background,var(--card-background-color));color:var(--primary-text-color);width:min(560px,100%);max-height:82vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px;font-family:var(--primary-font-family,Arial,sans-serif)">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><div style="font-size:18px;font-weight:750">${esc(title)}</div>
+        <div style="font-size:12px;color:var(--secondary-text-color)">Storico accensioni · ultime 24 ore</div></div>
+        <button id="ac-hist-close" style="border:0;border-radius:99px;width:34px;height:34px;cursor:pointer;background:var(--secondary-background-color);color:var(--primary-text-color);font-size:16px">✕</button>
+      </div><div id="ac-hist-body" style="margin-top:16px;font-size:13px;color:var(--secondary-text-color)">Caricamento…</div></div>`;
+    document.body.appendChild(overlay);
+    const close=()=>overlay.remove();
+    overlay.addEventListener("click",e=>{if(e.target===overlay)close();});
+    overlay.querySelector("#ac-hist-close").addEventListener("click",close);
+    try{
+      const path=`history/period/${start.toISOString()}?filter_entity_id=${encodeURIComponent(this._config.entity)}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`;
+      const data=await this._hass.callApi("GET",path);
+      const rows=(Array.isArray(data)&&data[0])||[];
+      const body=overlay.querySelector("#ac-hist-body");
+      if(!rows.length){ body.textContent="Nessun dato nelle ultime 24 ore."; return; }
+      const t0=start.getTime(), span=end.getTime()-t0;
+      const segs=[]; let onMs=0;
+      for(let i=0;i<rows.length;i++){
+        const from=Math.max(t0,new Date(rows[i].last_changed).getTime());
+        const to=i+1<rows.length?new Date(rows[i+1].last_changed).getTime():end.getTime();
+        if(to<=from) continue;
+        const on=rows[i].state!=="off"&&rows[i].state!=="unavailable"&&rows[i].state!=="unknown";
+        if(on) onMs+=to-from;
+        segs.push({from,to,on,state:rows[i].state});
+      }
+      const bars=segs.map(sg=>{
+        const left=((sg.from-t0)/span*100).toFixed(2), width=Math.max(.4,(sg.to-sg.from)/span*100).toFixed(2);
+        const fmt=d=>new Date(d).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+        return `<div title="${fmt(sg.from)}–${fmt(sg.to)} ${esc(sg.state)}" style="position:absolute;left:${left}%;width:${width}%;top:0;height:100%;border-radius:4px;background:${sg.on?"#f97316":"var(--divider-color)"};opacity:${sg.on?1:.55}"></div>`;
+      }).join("");
+      const ticks=[0,6,12,18,24].map(h=>{
+        const d=new Date(t0+h*3600*1000);
+        return `<span style="position:absolute;left:${h/24*100}%;transform:translateX(-50%)">${d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span>`;
+      }).join("");
+      const events=segs.filter((sg,i)=>i===0||sg.on!==segs[i-1].on).slice(-12).reverse().map(sg=>{
+        const fmt=d=>new Date(d).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+        return `<div style="display:flex;justify-content:space-between;padding:9px 12px;border-radius:12px;background:var(--secondary-background-color);margin-top:7px">
+          <span>${sg.on?"🔥 Acceso":"○ Spento"}</span><strong style="color:var(--primary-text-color)">${fmt(sg.from)}</strong></div>`;
+      }).join("");
+      body.innerHTML=`
+        <div style="display:flex;gap:9px">
+          <div style="flex:1;background:var(--secondary-background-color);border-radius:14px;padding:11px 13px"><div style="font-size:10px">TEMPO ACCESO</div><strong style="font-size:17px;color:var(--primary-text-color)">${(onMs/3600000).toFixed(1).replace(".",",")} h</strong></div>
+          <div style="flex:1;background:var(--secondary-background-color);border-radius:14px;padding:11px 13px"><div style="font-size:10px">ACCENSIONI</div><strong style="font-size:17px;color:var(--primary-text-color)">${segs.filter((sg,i)=>sg.on&&(i===0||!segs[i-1].on)).length}</strong></div>
+        </div>
+        <div style="position:relative;height:34px;margin-top:18px;border-radius:8px;background:var(--secondary-background-color);overflow:hidden">${bars}</div>
+        <div style="position:relative;height:18px;margin-top:5px;font-size:10px">${ticks}</div>
+        ${events}`;
+    }catch(err){
+      overlay.querySelector("#ac-hist-body").textContent="Storico non disponibile: "+err;
+    }
+  }
+
   _render(){
     if(!this._hass||!this._config) return;
     const lang=(this._hass.language||"en").startsWith("it")?"it":"en";
@@ -847,7 +904,8 @@ class ApplianceClimateCard extends HTMLElement {
         <div class="ac-status">${esc(t.modeLong[mode]||mode)}</div></div>
         <div style="display:flex;gap:8px;align-items:center">
         <button id="ac-history" title="Storico accensioni" aria-label="Storico accensioni"
-          style="border:0;border-radius:99px;padding:7px 11px;cursor:pointer;font:inherit;font-size:11px;font-weight:700;background:var(--secondary-background-color);color:var(--secondary-text-color)">📈 Storico</button>
+          style="border:0;border-radius:99px;padding:7px 11px;cursor:pointer;font:inherit;font-size:10px;font-weight:750;letter-spacing:.3px;background:var(--secondary-background-color);color:var(--secondary-text-color);display:flex;align-items:center;gap:6px">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>STORICO</button>
         <div class="ac-pill">${mode==="off"?"○":"●"} ${esc((t.modeLong[mode]||mode).toUpperCase())}</div></div></div>
       <div class="ac-main">
         <div class="ac-machine">${(this._config.illustration==="radiator"?radiatorIllustration:climateIllustration)(mode,color,display,this._uid)}</div>
@@ -890,10 +948,7 @@ class ApplianceClimateCard extends HTMLElement {
         {entity_id:this._config.entity,temperature:Number(value.toFixed(2))});
     };
     const hist=this.querySelector("#ac-history");
-    if(hist) hist.addEventListener("click",()=>{
-      this.dispatchEvent(new CustomEvent("hass-more-info",{
-        detail:{entityId:this._config.entity},bubbles:true,composed:true}));
-    });
+    if(hist) hist.addEventListener("click",()=>this._showHistory(title,t));
     const minus=this.querySelector("#ac-minus"), plus=this.querySelector("#ac-plus");
     if(minus) minus.addEventListener("click",()=>setTemp(-step));
     if(plus) plus.addEventListener("click",()=>setTemp(step));
