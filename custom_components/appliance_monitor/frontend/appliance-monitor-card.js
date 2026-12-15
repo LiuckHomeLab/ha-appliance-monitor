@@ -1130,3 +1130,42 @@ window.customCards.push({
   description:"Home power vs meter limit, load-management paused/running loads.",
   preview:true,
 });
+
+class ApplianceCoverCard extends HTMLElement {
+  setConfig(config){ if(!config.entity) throw new Error("entity required"); this._config=config; this._render(); }
+  set hass(hass){ this._hass=hass; this._render(); }
+  getCardSize(){ return 4; }
+  static getConfigElement(){ return document.createElement("appliance-climate-card-editor"); }
+  static getStubConfig(){ return {entity:"cover.garage_door"}; }
+  _call(service){ this._hass.callService("cover",service,{entity_id:this._config.entity}); }
+  _render(){
+    if(!this._hass||!this._config) return;
+    const st=this._hass.states[this._config.entity];
+    const title=this._config.name||(st&&st.attributes.friendly_name)||this._config.entity;
+    const state=st?st.state:"unavailable";
+    const labels={open:"Aperta",closed:"Chiusa",opening:"Apertura…",closing:"Chiusura…",unavailable:"Non disponibile",unknown:"Sconosciuto"};
+    const open=state==="open"||state==="opening";
+    const color=open?"#ef4444":"#22c55e";
+    const doorY=open?18:52;
+    this.innerHTML=`<ha-card style="border-radius:24px;padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div><div style="font-size:19px;font-weight:750">${esc(title)}</div>
+        <div style="font-size:12px;color:var(--secondary-text-color);margin-top:3px">${labels[state]||esc(state)}</div></div>
+        <span style="border-radius:99px;padding:7px 11px;font-size:10px;font-weight:750;letter-spacing:.3px;background:var(--secondary-background-color);color:${color}">● ${(labels[state]||state).toUpperCase()}</span>
+      </div>
+      <svg viewBox="0 0 220 120" style="width:100%;height:130px;margin-top:8px">
+        <rect x="25" y="12" width="170" height="96" rx="8" fill="none" stroke="var(--divider-color)" stroke-width="5"/>
+        <g style="transition:transform .6s ease" transform="translate(0 ${open?-34:0})">
+          ${[0,1,2,3].map(i=>`<rect x="33" y="${52+i*14}" width="154" height="10" rx="3" fill="${open?"#fca5a5":"#cbd5e1"}"/>`).join("")}
+        </g>
+        <rect x="96" y="${doorY+52}" width="28" height="5" rx="2.5" fill="var(--secondary-text-color)"/>
+      </svg>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px">
+        <button data-cover="open_cover" ${state==="open"?"disabled":""} style="border:0;border-radius:14px;padding:13px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"var(--secondary-background-color)":"#ef4444"};color:${open?"var(--secondary-text-color)":"#fff"}">▲<br><small>Apri</small></button>
+        <button data-cover="stop_cover" style="border:0;border-radius:14px;padding:13px 6px;cursor:pointer;font:inherit;font-weight:700;background:var(--secondary-background-color);color:var(--primary-text-color)">■<br><small>Stop</small></button>
+        <button data-cover="close_cover" ${state==="closed"?"disabled":""} style="border:0;border-radius:14px;padding:13px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"#22c55e":"var(--secondary-background-color)"};color:${open?"#fff":"var(--secondary-text-color)"}">▼<br><small>Chiudi</small></button>
+      </div></ha-card>`;
+    this.querySelectorAll("[data-cover]").forEach(el=>el.addEventListener("click",()=>this._call(el.dataset.cover)));
+  }
+}
+customElements.define("appliance-cover-card", ApplianceCoverCard);
