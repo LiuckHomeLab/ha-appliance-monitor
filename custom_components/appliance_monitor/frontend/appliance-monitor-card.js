@@ -583,7 +583,7 @@ window.customCards.push({
  * pulsanti modo, select ventola/oscillazione. */
 const CLIMATE_TEXT = {
   it:{now:"ATTUALE",target:"TARGET",mode:"Modalità",fan:"Ventola",
-    swing:"Oscillazione",unavailable:"non disponibile",on:"attivo",
+    swing:"Oscillazione",preset:"Funzione",presetModes:{auto:"Auto",eco:"Eco",holiday:"Vacanza",manual:"Manuale",party:"Boost",cleaning:"Pulizia",off:"Off",forced_off:"Off forzato",away:"Fuori casa",comfort:"Comfort",sleep:"Notte",none:"Nessuno"},unavailable:"non disponibile",on:"attivo",
     offState:"spento",
     modes:{off:"Spento",fan_only:"Ventola",dry:"Deumid.",cool:"Freddo",
       heat:"Caldo",auto:"Auto",heat_cool:"Auto"},
@@ -595,7 +595,7 @@ const CLIMATE_TEXT = {
     swingModes:{off:"Spenta",on:"Accesa",vertical:"Verticale",
       horizontal:"Orizzontale",both:"Entrambe"}},
   en:{now:"CURRENT",target:"TARGET",mode:"Mode",fan:"Fan",
-    swing:"Swing",unavailable:"unavailable",on:"on",offState:"off",
+    swing:"Swing",preset:"Preset",presetModes:{auto:"Auto",eco:"Eco",holiday:"Holiday",manual:"Manual",party:"Boost",cleaning:"Cleaning",off:"Off",forced_off:"Forced off",away:"Away",comfort:"Comfort",sleep:"Sleep",none:"None"},unavailable:"unavailable",on:"on",offState:"off",
     modes:{off:"Off",fan_only:"Fan",dry:"Dry",cool:"Cool",
       heat:"Heat",auto:"Auto",heat_cool:"Auto"},
     modeLong:{off:"Off",fan_only:"Fan only",dry:"Dehumidify",
@@ -641,6 +641,32 @@ function climateIllustration(mode, color, display, uid){
     <circle cx="196" cy="60" r="3.5" fill="${active?"#4ade80":"#94a3b8"}"/>
     <path d="M30 108h160" stroke="#8fa2b5" stroke-width="2" stroke-linecap="round"/>
     ${air}
+  </svg>`;
+}
+
+function radiatorIllustration(mode, color, display, uid){
+  const active=mode!=="off";
+  const cols=[0,1,2,3,4,5,6].map(i=>{
+    const x=34+i*22;
+    return `<rect x="${x}" y="52" width="15" height="118" rx="7.5" fill="url(#radcab${uid})" stroke="#94a3b8" stroke-width="2"/>
+      <path d="M${x+7.5} 62v98" stroke="${active?color:"#b9c6d4"}" stroke-width="3" stroke-linecap="round" opacity="${active?0.85:0.5}"/>`;
+  }).join("");
+  const heat=active?`<g fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round">
+      <path class="ac-air" d="M62 44q7-10 0-22q-6-10 1-20"/>
+      <path class="ac-air ac-a2" d="M110 44q7-10 0-22q-6-10 1-20"/>
+      <path class="ac-air ac-a3" d="M158 44q7-10 0-22q-6-10 1-20"/></g>`:"";
+  return `<svg viewBox="0 0 220 220" role="img" aria-label="Termosifone">
+    <defs><linearGradient id="radcab${uid}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbfdff"/><stop offset="1" stop-color="#cbd5e1"/></linearGradient></defs>
+    ${heat}
+    <rect x="26" y="66" width="168" height="10" rx="5" fill="#aebccb"/>
+    <rect x="26" y="146" width="168" height="10" rx="5" fill="#aebccb"/>
+    ${cols}
+    <circle cx="196" cy="170" r="9" fill="#e6edf4" stroke="#94a3b8" stroke-width="2"/>
+    <path d="M196 164v12M190 170h12" stroke="${active?color:"#94a3b8"}" stroke-width="2" stroke-linecap="round"/>
+    <path d="M30 186h160" stroke="#8fa2b5" stroke-width="2" stroke-linecap="round"/>
+    <rect x="86" y="192" width="48" height="19" rx="5" fill="#26384c"/>
+    <text x="110" y="205.5" text-anchor="middle" font-size="11" font-weight="600" fill="${active?color:"#7e93a8"}">${esc(display)}</text>
   </svg>`;
 }
 
@@ -732,6 +758,7 @@ class ApplianceClimateCard extends HTMLElement {
         .map(id=>this._infoChip(id,t)),
     ].join("");
     const selects=[
+      this._select("preset",t.preset,attrs.preset_modes,attrs.preset_mode,t.presetModes),
       this._select("fan",t.fan,attrs.fan_modes,attrs.fan_mode,t.fanModes),
       this._select("swing",t.swing,attrs.swing_modes,attrs.swing_mode,t.swingModes),
     ].join("");
@@ -807,7 +834,7 @@ class ApplianceClimateCard extends HTMLElement {
         <div class="ac-status">${esc(t.modeLong[mode]||mode)}</div></div>
         <div class="ac-pill">${mode==="off"?"○":"●"} ${esc((t.modeLong[mode]||mode).toUpperCase())}</div></div>
       <div class="ac-main">
-        <div class="ac-machine">${climateIllustration(mode,color,display,this._uid)}</div>
+        <div class="ac-machine">${(this._config.illustration==="radiator"?radiatorIllustration:climateIllustration)(mode,color,display,this._uid)}</div>
         <div class="ac-ringbox">
           <div class="ac-ring">
             <svg width="148" height="148" viewBox="0 0 148 148">
@@ -849,7 +876,9 @@ class ApplianceClimateCard extends HTMLElement {
         {entity_id:this._config.entity,hvac_mode:el.dataset.mode})));
     this.querySelectorAll("[data-ac]").forEach(el=>
       el.addEventListener("change",()=>{
-        if(el.dataset.ac==="fan") this._call("set_fan_mode",
+        if(el.dataset.ac==="preset") this._call("set_preset_mode",
+          {entity_id:this._config.entity,preset_mode:el.value});
+        else if(el.dataset.ac==="fan") this._call("set_fan_mode",
           {entity_id:this._config.entity,fan_mode:el.value});
         else this._call("set_swing_mode",
           {entity_id:this._config.entity,swing_mode:el.value});
