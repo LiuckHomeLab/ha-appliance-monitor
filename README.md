@@ -25,7 +25,7 @@ l'energia del ciclo in corso e dell'ultimo ciclo. Il sensore porta
 
 | Entità | Descrizione |
 |---|---|
-| `sensor.<nome>_stato` | `off` / `running` / `finished` |
+| `sensor.<nome>_stato` | `off` / `running` / `paused` / `finished` |
 | `binary_sensor.<nome>_in_funzione` | ciclo in corso |
 | `sensor.<nome>_energia_ciclo` | kWh ciclo in corso (se energia configurata) |
 | `sensor.<nome>_energia_ultimo_ciclo` | kWh ultimo ciclo |
@@ -250,7 +250,7 @@ servizi. Scaricare non basta: va anche aggiunta.
 # Appliance Monitor (English)
 
 Appliance cycle monitoring for Home Assistant: cycle state
-(off / running / finished-to-empty), per-cycle energy, duration, cycle
+(off / running / paused / finished-to-empty), per-cycle energy, duration, cycle
 counter and cycle start/end + low-product notifications — **no instant
 power sensor required**.
 

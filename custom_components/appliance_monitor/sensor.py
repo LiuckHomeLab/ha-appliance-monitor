@@ -14,7 +14,14 @@ from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfPower, UnitO
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_FINISH_ENTITY, DOMAIN, STATE_FINISHED, STATE_OFF, STATE_RUNNING
+from .const import (
+    CONF_FINISH_ENTITY,
+    DOMAIN,
+    STATE_FINISHED,
+    STATE_OFF,
+    STATE_PAUSED,
+    STATE_RUNNING,
+)
 from .coordinator import ApplianceCoordinator
 from .entity import ApplianceEntity
 
@@ -42,10 +49,10 @@ async def async_setup_entry(
 
 
 class ApplianceStateSensor(ApplianceEntity, SensorEntity):
-    """Stato: off / running / finished."""
+    """Stato: off / running / paused / finished."""
 
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = [STATE_OFF, STATE_RUNNING, STATE_FINISHED]
+    _attr_options = [STATE_OFF, STATE_RUNNING, STATE_PAUSED, STATE_FINISHED]
 
     def __init__(self, coordinator: ApplianceCoordinator) -> None:
         super().__init__(coordinator, "state", "stato")
@@ -62,6 +69,7 @@ class ApplianceStateSensor(ApplianceEntity, SensorEntity):
             "appliance_type": self.coordinator.appliance_type,
             "appliance_name": self.coordinator.name,
             "total_cycles": tracker.total_cycles,
+            "machine_state": self.coordinator.machine_state,
             "last_cycle_duration_s": tracker.last_cycle_duration_s,
             "last_cycle_energy_kwh": tracker.last_cycle_energy_kwh,
             "current_cycle_energy_kwh": tracker.current_cycle_energy_kwh,
@@ -124,7 +132,7 @@ class ApplianceCycleEnergySensor(ApplianceEntity, SensorEntity):
 
     @property
     def native_value(self) -> float | None:
-        if self.coordinator.tracker.state != STATE_RUNNING:
+        if self.coordinator.tracker.state not in (STATE_RUNNING, STATE_PAUSED):
             return 0.0
         return self.coordinator.tracker.current_cycle_energy_kwh
 

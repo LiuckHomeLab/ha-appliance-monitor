@@ -20,6 +20,7 @@ from cycle import (  # noqa: E402
     ProductAlarmTracker,
     build_display_config,
     combine_signals,
+    is_paused_state,
     maintenance_alarm_state,
     product_alarm_state,
     signal_from_binary,
@@ -250,6 +251,57 @@ def test_alarm_states_for_card_chips():
     assert product_alarm_state("off", "binary_sensor") is False
     assert maintenance_alarm_state("27", "sensor") is False
     assert maintenance_alarm_state("0", "sensor") is True
+
+
+def test_paused_detection():
+    assert is_paused_state("pause") is True
+    assert is_paused_state("Paused") is True
+    assert is_paused_state("in_pausa") is True
+    assert is_paused_state("run") is False
+    assert is_paused_state("unavailable") is False
+    assert is_paused_state(None) is False
+
+
+def test_pause_resume_no_events():
+    # Caso Luca 15/12/2026: pausa da card, poi ripresa: nessuna
+    # notifica di avvio/fine, ciclo e durata conservati.
+    tracker = make_tracker()
+    assert tracker.update(True, now=1000, energy_kwh=10.0) == [EVENT_STARTED]
+    assert tracker.update(True, now=2000, paused=True) == []
+    assert tracker.state == "paused"
+    # Segnale binary caduto in pausa: il ciclo resta attivo.
+    assert tracker.update(False, now=2500, paused=True) == []
+    assert tracker.state == "paused"
+    assert tracker.tick(now=2900) == []
+    assert tracker.update(True, now=3000, paused=False) == []
+    assert tracker.state == "running"
+    assert tracker.cycle_started_at == 1000
+    assert tracker.total_cycles == 0
+    # Fine vera dopo la ripresa.
+    assert tracker.update(False, now=4600, energy_kwh=10.8) == []
+    assert tracker.tick(now=4721, energy_kwh=10.8) == [EVENT_FINISHED]
+    assert tracker.last_cycle_duration_s == 3600
+
+
+def test_stop_while_paused_finishes():
+    tracker = make_tracker()
+    tracker.update(True, now=0)
+    tracker.update(True, now=1800, paused=True)
+    assert tracker.state == "paused"
+    assert tracker.update(False, now=2000, paused=False) == []
+    assert tracker.tick(now=2121) == [EVENT_FINISHED]
+    assert tracker.state == "finished"
+
+
+def test_paused_persistence():
+    tracker = make_tracker()
+    tracker.update(True, now=100)
+    tracker.update(True, now=200, paused=True)
+    restored = CycleTracker.from_dict(tracker.to_dict())
+    assert restored.state == "paused"
+    assert restored.cycle_started_at == 100
+    assert restored.update(True, now=300) == []
+    assert restored.state == "running"
 
 
 if __name__ == "__main__":

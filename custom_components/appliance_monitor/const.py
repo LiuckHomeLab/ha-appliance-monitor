@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.4.17"
+VERSION = "0.4.18"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -109,7 +109,12 @@ DEFAULT_MIN_CYCLE_MINUTES = 1.0
 
 STATE_OFF = "off"
 STATE_RUNNING = "running"
+STATE_PAUSED = "paused"
 STATE_FINISHED = "finished"
+
+# Valori stato macchina considerati "in pausa" (parola intera,
+# case-insensitive): Samsung SmartThings/LocalThings usa "pause".
+DEFAULT_PAUSED_VALUES = ["pause", "paused", "pausa", "in pausa", "sospeso", "sospesa"]
 
 # Valori di stato testuale considerati "prodotto da rabboccare"
 # (confronto per parola intera, case-insensitive; configurabili).

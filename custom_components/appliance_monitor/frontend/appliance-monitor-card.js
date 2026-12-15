@@ -8,22 +8,22 @@ const ICONS = { washer:"mdi:washing-machine", dryer:"mdi:tumble-dryer",
   dishwasher:"mdi:dishwasher", oven:"mdi:stove", fridge:"mdi:fridge",
   microwave:"mdi:microwave", generic:"mdi:power-plug" };
 const TEXT = {
-  it:{off:"In attesa",running:"In funzione",finished:"Finito, da svuotare",
-    pillOff:"○ IN ATTESA",pillRun:"● IN FUNZIONE",pillFin:"✓ TERMINATO",
+  it:{off:"In attesa",running:"In funzione",paused:"In pausa",finished:"Finito, da svuotare",
+    pillOff:"○ IN ATTESA",pillRun:"● IN FUNZIONE",pillPaused:"❚❚ IN PAUSA",pillFin:"✓ TERMINATO",
     completed:"COMPLETATO",finish:"Fine stimata",energy:"Energia ciclo",
     lastEnergy:"Energia ultimo ciclo",lastDuration:"Durata ultimo ciclo",
     cycles:"Cicli totali",emptied:"Segna svuotato",start:"Avvio",
-    pause:"Pausa",stop:"Arresto",confirmStop:"Confermi l'arresto del ciclo?",
+    pause:"Pausa",resume:"Riprendi",stop:"Arresto",confirmStop:"Confermi l'arresto del ciclo?",
     confirm:"Conferma arresto",cancel:"Annulla",programming:"Programmazione",
     unavailable:"non disponibile",remoteOff:"○ Controllo remoto disattivo",
     remoteOn:"● Controllo remoto attivo",ok:"OK",alarm:"da controllare",
     on:"attivo",offState:"spento"},
-  en:{off:"Idle",running:"Running",finished:"Finished, to empty",
-    pillOff:"○ IDLE",pillRun:"● RUNNING",pillFin:"✓ FINISHED",
+  en:{off:"Idle",running:"Running",paused:"Paused",finished:"Finished, to empty",
+    pillOff:"○ IDLE",pillRun:"● RUNNING",pillPaused:"❚❚ PAUSED",pillFin:"✓ FINISHED",
     completed:"COMPLETED",finish:"Estimated finish",energy:"Cycle energy",
     lastEnergy:"Last cycle energy",lastDuration:"Last cycle duration",
     cycles:"Total cycles",emptied:"Mark emptied",start:"Start",
-    pause:"Pause",stop:"Stop",confirmStop:"Stop the cycle?",
+    pause:"Pause",resume:"Resume",stop:"Stop",confirmStop:"Stop the cycle?",
     confirm:"Confirm stop",cancel:"Cancel",programming:"Programming",
     unavailable:"unavailable",remoteOff:"○ Remote control off",
     remoteOn:"● Remote control on",ok:"OK",alarm:"check",
@@ -346,9 +346,20 @@ class ApplianceMonitorCard extends HTMLElement {
     const t=TEXT[lang];
     if(!st){ this.innerHTML=`<ha-card><div style="padding:16px">Entità non trovata: ${esc(this._config.entity)}</div></ha-card>`; return; }
     const attrs=st.attributes||{}, state=st.state, running=state==="running";
+    // Pausa: stato backend "paused", stato macchina (state_entity /
+    // machine_state = pause/paused), o fallback locale se l'utente ha
+    // premuto Pausa in questa sessione e state_entity non e' configurata.
+    const machineRaw=String(attrs.machine_state ??
+      (attrs.state_entity?this._hass.states[attrs.state_entity]?.state:"") ?? "")
+      .trim().toLowerCase().replace(/[_-]+/g," ");
+    const machinePaused=/\b(pause|paused|pausa|in pausa|sospeso|sospesa)\b/.test(machineRaw);
+    if(!running&&state!=="paused") this._localPaused=false;
+    const paused=state==="paused"||((running||state==="paused")&&machinePaused)
+      ||(running&&!attrs.state_entity&&!!this._localPaused);
+    const active=running||paused;
     const type=ICONS[attrs.appliance_type]?attrs.appliance_type:"generic";
     const title=this._config.title||attrs.appliance_name||attrs.friendly_name||this._config.entity;
-    const pill=running?t.pillRun:state==="finished"?t.pillFin:t.pillOff;
+    const pill=paused?t.pillPaused:running?t.pillRun:state==="finished"?t.pillFin:t.pillOff;
     const finishId=this._config.finish_entity||attrs.finish_entity;
     const finish=finishId&&this._hass.states[finishId]
       ?this._fmtFinish(this._hass.states[finishId].state):null;
@@ -362,9 +373,9 @@ class ApplianceMonitorCard extends HTMLElement {
     const raw=progressId&&this._hass.states[progressId]
       ?Number(this._hass.states[progressId].state):NaN;
     const hasProgress=!isNaN(raw);
-    const pct=state==="finished"?100:running&&hasProgress
+    const pct=state==="finished"?100:active&&hasProgress
       ?Math.min(100,Math.max(0,raw)):0;
-    const pctText=running&&!hasProgress?"—":`${Math.round(pct)}%`;
+    const pctText=active&&!hasProgress?"—":`${Math.round(pct)}%`;
     const CIRC=2*Math.PI*48, offset=CIRC*(1-pct/100);
     const imageUrl=this._config.image_url||attrs.image_url;
     const machine=imageUrl
@@ -374,14 +385,14 @@ class ApplianceMonitorCard extends HTMLElement {
       :illustration(type,running,this._uid);
     const dur=attrs.last_cycle_duration_s;
     const metrics=[
-      running&&finish?this._metric(t.finish,finish):"",
-      running&&energy!=null&&!isNaN(energy)?this._metric(t.energy,`${Number(energy).toFixed(2)} kWh`):"",
-      !running&&attrs.last_cycle_energy_kwh!=null?this._metric(t.lastEnergy,`${Number(attrs.last_cycle_energy_kwh).toFixed(2)} kWh`):"",
+      active&&finish?this._metric(t.finish,finish):"",
+      active&&energy!=null&&!isNaN(energy)?this._metric(t.energy,`${Number(energy).toFixed(2)} kWh`):"",
+      !active&&attrs.last_cycle_energy_kwh!=null?this._metric(t.lastEnergy,`${Number(attrs.last_cycle_energy_kwh).toFixed(2)} kWh`):"",
       dur!=null?this._metric(t.lastDuration,`${Math.round(dur/60)} min`):"",
       attrs.total_cycles!=null?this._metric(t.cycles,attrs.total_cycles):"",
       ...(Array.isArray(attrs.info_entities)?attrs.info_entities:[])
         .filter(id=>id&&!["binary_sensor","switch"].includes(id.split(".")[0]))
-        .map(id=>this._infoMetric(id,attrs,running)),
+        .map(id=>this._infoMetric(id,attrs,active)),
     ].join("");
     const remoteId=attrs.remote_control_entity;
     const remoteOff=!!remoteId&&this._hass.states[remoteId]?.state!=="on";
@@ -392,7 +403,7 @@ class ApplianceMonitorCard extends HTMLElement {
     // In funzione: programmazione nascosta (non serve a ciclo avviato).
     // Remote off: comandi/programmazione nascosti, ma il toggle che
     // riaccende il controllo (es. alimentazione) resta visibile.
-    const controls=running?[]:remoteOff
+    const controls=active?[]:remoteOff
       ?allControls.filter(id=>id===remoteId):allControls;
     const act=(id,kind,label,sym,enabled,cls="")=>id
       ?`<button class="am-action ${cls}" id="am-${kind}" ${enabled?"":"disabled"}><span>${sym}</span>${label}</button>`:"";
@@ -420,6 +431,7 @@ class ApplianceMonitorCard extends HTMLElement {
       .am-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
       .am-title{font-size:19px;font-weight:750;letter-spacing:-.3px}
       .am-status{font-size:12px;color:var(--secondary-text-color);margin-top:4px}
+      .am-pill.warn{background:rgba(230,155,45,.18);color:var(--warning-color,#a66a00)}
       .am-pill{font-size:10px;font-weight:750;letter-spacing:.3px;padding:7px 10px;border-radius:99px;
         background:var(--secondary-background-color);color:var(--secondary-text-color);white-space:nowrap}
       .am-main{display:grid;grid-template-columns:1fr 116px;align-items:center;gap:8px;margin-top:15px}
@@ -489,8 +501,8 @@ class ApplianceMonitorCard extends HTMLElement {
     </style>
     <section class="am-hero">
       <div class="am-top"><div><div class="am-title">${esc(title)}</div>
-        <div class="am-status">${esc(t[state]||state)}</div></div>
-        <div class="am-pill">${pill}</div></div>
+        <div class="am-status">${esc(paused?t.paused:(t[state]||state))}</div></div>
+        <div class="am-pill${paused?" warn":""}">${pill}</div></div>
       <div class="am-main">
         <div class="am-machine">${machine}</div>
         <div class="am-ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="48"/>
@@ -504,9 +516,9 @@ class ApplianceMonitorCard extends HTMLElement {
       <div class="am-actions"><button class="am-action primary am-emptied" id="am-emptied">
       <span>✓</span>${t.emptied}</button></div>`:""}
     ${hasCommands?`<div class="am-actions">
-      ${act(attrs.start_entity,"start",t.start,"▶",!running,"primary")}
-      ${act(attrs.pause_entity,"pause",t.pause,"❚❚",running)}
-      ${act(attrs.stop_entity,"stop",t.stop,"■",running,"stop")}
+      ${act(attrs.start_entity,"start",paused?t.resume:t.start,"▶",!running,"primary")}
+      ${act(attrs.pause_entity,"pause",t.pause,"❚❚",running&&!paused)}
+      ${act(attrs.stop_entity,"stop",t.stop,"■",active,"stop")}
     </div>
     ${this._confirmStop?`<div class="am-confirm"><span>${t.confirmStop}</span>
       <button class="danger" id="am-stop-confirm">${t.confirm}</button>
@@ -521,10 +533,12 @@ class ApplianceMonitorCard extends HTMLElement {
       attrs.emptied_button_entity,
       attrs.emptied_button_entity?attrs.emptied_button_entity.replace(
         "_segna_svuotato","_segna_come_svuotato"):null)}));
-    on("#am-start",()=>this._command(attrs.start_entity,"start"));
-    on("#am-pause",()=>this._command(attrs.pause_entity,"pause"));
+    on("#am-start",()=>{this._localPaused=false;
+      this._command(attrs.start_entity,"start");});
+    on("#am-pause",()=>{this._localPaused=true;
+      this._command(attrs.pause_entity,"pause"); this._render();});
     on("#am-stop",()=>{this._confirmStop=true; this._render();});
-    on("#am-stop-confirm",()=>{this._confirmStop=false;
+    on("#am-stop-confirm",()=>{this._confirmStop=false; this._localPaused=false;
       this._command(attrs.stop_entity,"stop"); this._render();});
     on("#am-stop-cancel",()=>{this._confirmStop=false; this._render();});
     const det=this.querySelector("#am-details");

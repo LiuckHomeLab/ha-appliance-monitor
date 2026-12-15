@@ -13,11 +13,15 @@ L'energia totale e' opzionale e serve solo per i kWh per ciclo.
 
 from __future__ import annotations
 
+import re as _re_paused
 from dataclasses import dataclass, field
 
 STATE_OFF = "off"
 STATE_RUNNING = "running"
+STATE_PAUSED = "paused"
 STATE_FINISHED = "finished"
+
+PAUSED_VALUES = ["pause", "paused", "pausa", "in pausa", "sospeso", "sospesa"]
 
 EVENT_STARTED = "started"
 EVENT_FINISHED = "finished"
@@ -53,6 +57,21 @@ def signal_from_text(state: str | None, running_values: list[str]) -> bool | Non
     for token in running_values:
         token = token.strip().lower()
         if token and token in value:
+            return True
+    return False
+
+
+def is_paused_state(state: str | None, paused_values: list[str] | None = None) -> bool:
+    """True se lo stato macchina testuale indica pausa (parola intera)."""
+    if state is None:
+        return False
+    value = state.strip().lower()
+    if value in _UNAVAILABLE:
+        return False
+    normalized = _re_paused.sub(r"[_\-]+", " ", value)
+    for token in paused_values or PAUSED_VALUES:
+        token = _re_paused.sub(r"[_\-]+", " ", token.strip().lower())
+        if token and _re_paused.search(rf"\b{_re_paused.escape(token)}\b", normalized):
             return True
     return False
 
@@ -123,7 +142,8 @@ class CycleTracker:
     def from_dict(cls, data: dict | None, **kwargs) -> "CycleTracker":
         tracker = cls(**kwargs)
         if data:
-            tracker.state = data.get("state", STATE_OFF)
+            state = data.get("state", STATE_OFF)
+            tracker.state = state if state in (STATE_OFF, STATE_RUNNING, STATE_PAUSED, STATE_FINISHED) else STATE_OFF
             tracker.cycle_started_at = data.get("cycle_started_at")
             tracker.energy_at_start = data.get("energy_at_start")
             tracker.last_cycle_duration_s = data.get("last_cycle_duration_s")
@@ -145,19 +165,31 @@ class CycleTracker:
         signal: bool | None,
         now: float,
         energy_kwh: float | None = None,
+        paused: bool = False,
     ) -> list[str]:
-        """Aggiorna con un nuovo segnale; ritorna gli eventi generati."""
+        """Aggiorna con un nuovo segnale; ritorna gli eventi generati.
+
+        ``paused`` (da stato macchina "pause"/"paused") e' una
+        sotto-condizione del ciclo attivo: running <-> paused non
+        genera eventi started/finished (niente notifiche), conserva
+        cycle_started_at ed energia iniziale. La pausa da sola tiene
+        il ciclo attivo anche se il segnale "in funzione" cade.
+        """
         if energy_kwh is not None:
             self._last_energy = energy_kwh
         events: list[str] = []
-        if signal is True:
+        if paused and self.state in (STATE_RUNNING, STATE_PAUSED):
             self.pending_finish_since = None
-            if self.state != STATE_RUNNING:
-                self.state = STATE_RUNNING
+            self.state = STATE_PAUSED
+        elif signal is True or paused:
+            self.pending_finish_since = None
+            if self.state not in (STATE_RUNNING, STATE_PAUSED):
                 self.cycle_started_at = now
                 self.energy_at_start = energy_kwh
                 events.append(EVENT_STARTED)
-        elif signal is False and self.state == STATE_RUNNING:
+            # Ripresa da pausa: nessun nuovo EVENT_STARTED.
+            self.state = STATE_PAUSED if paused else STATE_RUNNING
+        elif signal is False and self.state in (STATE_RUNNING, STATE_PAUSED):
             if self.pending_finish_since is None:
                 self.pending_finish_since = now
             events.extend(self._maybe_finish(now))
@@ -167,7 +199,7 @@ class CycleTracker:
         """Controllo periodico: conferma la fine ciclo dopo il debounce."""
         if energy_kwh is not None:
             self._last_energy = energy_kwh
-        if self.state == STATE_RUNNING and self.pending_finish_since is not None:
+        if self.state in (STATE_RUNNING, STATE_PAUSED) and self.pending_finish_since is not None:
             return self._maybe_finish(now)
         return []
 

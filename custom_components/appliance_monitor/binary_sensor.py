@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, STATE_RUNNING
+from .const import DOMAIN, STATE_PAUSED, STATE_RUNNING
 from .coordinator import ApplianceCoordinator
 from .entity import ApplianceEntity
 
@@ -33,7 +33,7 @@ class ApplianceRunningBinarySensor(ApplianceEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return self.coordinator.tracker.state == STATE_RUNNING
+        return self.coordinator.tracker.state in (STATE_RUNNING, STATE_PAUSED)
 
 
 

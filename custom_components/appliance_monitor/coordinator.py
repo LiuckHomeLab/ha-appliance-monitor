@@ -70,6 +70,7 @@ from .cycle import (
     ProductAlarmTracker,
     build_display_config,
     combine_signals,
+    is_paused_state,
     maintenance_alarm_state,
     parse_float,
     product_alarm_state,
@@ -135,6 +136,7 @@ class ApplianceCoordinator:
         """Entita' di comando/programmazione configurate, per la card."""
         cfg: dict = {}
         for key in (
+            CONF_STATE_ENTITY,
             CONF_START_ENTITY,
             CONF_PAUSE_ENTITY,
             CONF_STOP_ENTITY,
@@ -315,6 +317,19 @@ class ApplianceCoordinator:
     def _energy_kwh(self) -> float | None:
         return parse_float(self._state_of(CONF_ENERGY_ENTITY))
 
+    @property
+    def state_entity(self) -> str | None:
+        return self._entity(CONF_STATE_ENTITY)
+
+    @property
+    def machine_state(self) -> str | None:
+        return self._state_of(CONF_STATE_ENTITY)
+
+    @property
+    def paused(self) -> bool:
+        """Pausa da stato macchina (pause/paused), ciclo attivo."""
+        return is_paused_state(self.machine_state)
+
     def _signal(self) -> bool | None:
         # Priorita': binary in esecuzione > stato testuale > potenza.
         # La potenza istantanea NON e' richiesta (Luca non ce l'ha).
@@ -371,7 +386,10 @@ class ApplianceCoordinator:
 
     def _evaluate(self) -> None:
         events = self.tracker.update(
-            self._signal(), dt_util.utcnow().timestamp(), self._energy_kwh()
+            self._signal(),
+            dt_util.utcnow().timestamp(),
+            self._energy_kwh(),
+            paused=self.paused,
         )
         self._after_events(events)
 
