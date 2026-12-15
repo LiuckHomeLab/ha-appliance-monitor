@@ -845,7 +845,10 @@ class ApplianceClimateCard extends HTMLElement {
     <section class="ac-hero">
       <div class="ac-top"><div><div class="ac-title">${esc(title)}</div>
         <div class="ac-status">${esc(t.modeLong[mode]||mode)}</div></div>
-        <div class="ac-pill">${mode==="off"?"○":"●"} ${esc((t.modeLong[mode]||mode).toUpperCase())}</div></div>
+        <div style="display:flex;gap:8px;align-items:center">
+        <button id="ac-history" title="Storico accensioni" aria-label="Storico accensioni"
+          style="border:0;border-radius:99px;padding:7px 11px;cursor:pointer;font:inherit;font-size:11px;font-weight:700;background:var(--secondary-background-color);color:var(--secondary-text-color)">📈 Storico</button>
+        <div class="ac-pill">${mode==="off"?"○":"●"} ${esc((t.modeLong[mode]||mode).toUpperCase())}</div></div></div>
       <div class="ac-main">
         <div class="ac-machine">${(this._config.illustration==="radiator"?radiatorIllustration:climateIllustration)(mode,color,display,this._uid)}</div>
         <div class="ac-ringbox">
@@ -886,6 +889,11 @@ class ApplianceClimateCard extends HTMLElement {
       this._call("set_temperature",
         {entity_id:this._config.entity,temperature:Number(value.toFixed(2))});
     };
+    const hist=this.querySelector("#ac-history");
+    if(hist) hist.addEventListener("click",()=>{
+      this.dispatchEvent(new CustomEvent("hass-more-info",{
+        detail:{entityId:this._config.entity},bubbles:true,composed:true}));
+    });
     const minus=this.querySelector("#ac-minus"), plus=this.querySelector("#ac-plus");
     if(minus) minus.addEventListener("click",()=>setTemp(-step));
     if(plus) plus.addEventListener("click",()=>setTemp(step));
