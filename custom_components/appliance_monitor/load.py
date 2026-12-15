@@ -134,6 +134,14 @@ class LoadManager:
         """Dimentica pausati rimossi/riconfigurati."""
         self.paused &= known_entry_ids
 
+    def forget_stopped(self, candidates: list[LoadCandidate]) -> None:
+        """Dimentica arrestati senza ripresa (es. lavastoviglie spenta
+        come ultima risorsa): non possono riprendere, e restare nel set
+        li escluderebbe per sempre dalle azioni future."""
+        for c in candidates:
+            if c.entry_id in self.paused and not c.running and not c.has_resume_command:
+                self.paused.discard(c.entry_id)
+
     def to_dict(self) -> dict:
         return {"paused": sorted(self.paused)}
 

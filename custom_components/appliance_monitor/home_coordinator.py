@@ -127,10 +127,18 @@ class HomeCoordinator:
                     pausable=bool(cfg.get(CONF_LOAD_PAUSABLE)),
                     remote_ok=remote_ok,
                     has_pause_command=bool(cfg.get(CONF_PAUSE_ENTITY)),
-                    has_resume_command=bool(cfg.get(CONF_START_ENTITY)),
+                    has_resume_command=self._command_available(
+                        cfg.get(CONF_START_ENTITY)
+                    ),
                 )
             )
         return result
+
+    def _command_available(self, entity_id: str | None) -> bool:
+        if not entity_id:
+            return False
+        state = self.hass.states.get(entity_id)
+        return state is not None and state.state not in ("unavailable", "unknown")
 
     @property
     def loads_status(self) -> list[dict]:
@@ -198,6 +206,7 @@ class HomeCoordinator:
     def _evaluate(self) -> None:
         candidates = self.candidates()
         self.manager.forget_missing({c.entry_id for c in candidates})
+        self.manager.forget_stopped(candidates)
         action = self.manager.update(
             self.power_w, dt_util.utcnow().timestamp(), candidates
         )
@@ -237,8 +246,9 @@ class HomeCoordinator:
         power_txt = f"{power / 1000:.2f} kW" if power is not None else "?"
         if kind == ACTION_PAUSE:
             icon = "⏸️"
+            verb = "in pausa automatica" if target.has_resume_command else "arrestata automaticamente (ultima risorsa, ciclo da riavviare a mano)"
             message = (
-                f"{target.name} in pausa automatica: potenza casa {power_txt} "
+                f"{target.name} {verb}: potenza casa {power_txt} "
                 f"sopra la soglia di {threshold / 1000:.2f} kW "
                 f"({self.manager.threshold_pct:.0f}% di "
                 f"{self.manager.max_power_w / 1000:.1f} kW)."
