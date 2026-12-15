@@ -1153,28 +1153,38 @@ class ApplianceCoverCard extends HTMLElement {
         <div style="font-size:12px;color:var(--secondary-text-color);margin-top:3px">${labels[state]||esc(state)}</div></div>
         <span style="border-radius:99px;padding:7px 11px;font-size:10px;font-weight:750;letter-spacing:.3px;background:var(--secondary-background-color);color:${color}">● ${(labels[state]||state).toUpperCase()}</span>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:center;margin-top:12px">
-        <div style="background:var(--secondary-background-color);border-radius:18px;padding:14px 10px">
-          <svg viewBox="0 0 200 130" style="width:100%;height:118px">
-            <rect x="22" y="14" width="156" height="102" rx="8" fill="#0f172a"/>
-            ${open?`<path d="M58 100 q5-16 21-19 l11-10 q3-3 8-3 h15 q6 0 10 4 l10 10 q15 2 18 18 l-3 7 H61 Z" fill="#334155"/><circle cx="78" cy="105" r="9" fill="#0f172a" stroke="#475569" stroke-width="3"/><circle cx="134" cy="105" r="9" fill="#0f172a" stroke="#475569" stroke-width="3"/>`:""}
-            <g style="transition:transform .8s ease" transform="translate(0 ${open?-72:0})">
-              ${[0,1,2,3].map(i=>`<rect x="26" y="${18+i*24}" width="148" height="20" rx="4" fill="#cbd5e1"/>
-                ${i===0?[0,1,2,3].map(j=>`<rect x="${36+j*36}" y="23" width="26" height="10" rx="3" fill="#7dd3fc"/>`).join(""):""}`).join("")}
+      <div style="display:grid;grid-template-columns:1.35fr .85fr;gap:14px;align-items:stretch;margin-top:12px">
+        <div style="display:flex;align-items:center">
+          <svg viewBox="0 0 200 150" style="width:100%;height:168px">
+            <defs><clipPath id="ac-garage-clip"><rect x="24" y="16" width="152" height="122" rx="8"/></clipPath>
+            <linearGradient id="ac-car-body" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#94a3b8"/><stop offset=".25" stop-color="#f8fafc"/><stop offset=".55" stop-color="#e2e8f0"/><stop offset="1" stop-color="#7c8da6"/></linearGradient>
+            <linearGradient id="ac-car-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0f2fe"/><stop offset=".5" stop-color="#7dd3fc"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
+            <rect x="24" y="16" width="152" height="122" rx="8" fill="#111827"/>
+            <g>
+              <ellipse cx="100" cy="137" rx="52" ry="5" fill="#000" opacity=".55"/>
+              <path d="M54 134 v-22 q0-11 11-14 l7-21 q3-8 12-8 h32 q9 0 12 8 l7 21 q11 3 11 14 v22 q0 6-6 6 h-8 q-6 0-6-6 v-6 H74 v6 q0 6-6 6 h-8 q-6 0-6-6 Z" fill="url(#ac-car-body)"/>
+              <path d="M65 98 q35-7 70 0 l2 12 q-37 6-74 0 Z" fill="#cbd5e1" opacity=".7"/>
+              <path d="M54 118 q46 7 92 0 v16 q0 6-6 6 h-8 q-6 0-6-6 v-6 H74 v6 q0 6-6 6 h-8 q-6 0-6-6 Z" fill="#64748b" opacity=".55"/>
+              <path d="M73 93 l6-18 q2-4 6-4 h30 q4 0 6 4 l6 18 Z" fill="url(#ac-car-glass)"/>
+              <path d="M82 72 l10 20 h-8 l-8-18 Z" fill="#fff" opacity=".45"/>
+              <path d="M60 106 q9-3 18-2 l-2 8 q-9 1-16-1 Z" fill="#fde68a"/>
+              <path d="M140 106 q-9-3-18-2 l2 8 q9 1 16-1 Z" fill="#fde68a"/>
+              <rect x="88" y="105" width="24" height="10" rx="3" fill="#475569"/>
+              <rect x="90" y="121" width="20" height="7" rx="2" fill="#fff"/>
+              <ellipse cx="50" cy="97" rx="8" ry="5" fill="#cbd5e1"/><ellipse cx="150" cy="97" rx="8" ry="5" fill="#94a3b8"/>
             </g>
+            <g clip-path="url(#ac-garage-clip)"><g style="transition:transform .8s ease" transform="translate(0 ${open?-112:0})">
+              ${[0,1,2,3].map(i=>`<g><rect x="28" y="${20+i*29}" width="144" height="27" rx="5" fill="#dbe4f0"/><rect x="28" y="${20+i*29}" width="144" height="9" rx="4" fill="#f8fafc"/><rect x="28" y="${40+i*29}" width="144" height="4" fill="#b6c3d9"/>
+                ${i===0?[0,1,2,3].map(j=>`<rect x="${40+j*34}" y="26" width="26" height="13" rx="3" fill="#93c5fd"/>`).join(""):""}</g>`).join("")}
+            </g></g>
+            <line x1="18" y1="140" x2="182" y2="140" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
           </svg>
         </div>
-        <div style="text-align:center">
-          <div style="width:118px;height:118px;margin:auto;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(closest-side,var(--ha-card-background,var(--card-background-color)) 78%,transparent 79%),conic-gradient(${color} ${open?100:12}%,var(--divider-color) 0)">
-            <div style="font-size:17px;font-weight:800">${labels[state]||esc(state)}</div>
-            <div style="font-size:9px;letter-spacing:1px;color:var(--secondary-text-color)">STATO</div>
-          </div>
+        <div style="display:grid;grid-template-rows:1fr 1fr 1fr;gap:9px">
+          <button data-cover="open_cover" ${state==="open"?"disabled":""} style="border:0;border-radius:14px;padding:10px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"var(--secondary-background-color)":"#ef4444"};color:${open?"var(--secondary-text-color)":"#fff"}">▲ Apri</button>
+          <button data-cover="stop_cover" style="border:0;border-radius:14px;padding:10px 6px;cursor:pointer;font:inherit;font-weight:700;background:var(--secondary-background-color);color:var(--primary-text-color)">■ Stop</button>
+          <button data-cover="close_cover" ${state==="closed"?"disabled":""} style="border:0;border-radius:14px;padding:10px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"#22c55e":"var(--secondary-background-color)"};color:${open?"#fff":"var(--secondary-text-color)"}">▼ Chiudi</button>
         </div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-top:14px">
-        <button data-cover="open_cover" ${state==="open"?"disabled":""} style="border:0;border-radius:14px;padding:13px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"var(--secondary-background-color)":"#ef4444"};color:${open?"var(--secondary-text-color)":"#fff"}">▲<br><small>Apri</small></button>
-        <button data-cover="stop_cover" style="border:0;border-radius:14px;padding:13px 6px;cursor:pointer;font:inherit;font-weight:700;background:var(--secondary-background-color);color:var(--primary-text-color)">■<br><small>Stop</small></button>
-        <button data-cover="close_cover" ${state==="closed"?"disabled":""} style="border:0;border-radius:14px;padding:13px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"#22c55e":"var(--secondary-background-color)"};color:${open?"#fff":"var(--secondary-text-color)"}">▼<br><small>Chiudi</small></button>
       </div></ha-card>`;
     this.querySelectorAll("[data-cover]").forEach(el=>el.addEventListener("click",()=>this._call(el.dataset.cover)));
   }
