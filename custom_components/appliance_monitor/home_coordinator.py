@@ -38,6 +38,9 @@ from .const import (
     CONF_THRESHOLD_PCT,
     CONF_TYPICAL_POWER_W,
     CONF_UNDER_MINUTES,
+    CLIMATE_MIN_OFF_MINUTES,
+    CLIMATE_MIN_ON_MINUTES,
+    MAX_CLIMATE_LOADS,
     DEFAULT_LOAD_PRIORITY,
     DEFAULT_MAX_POWER_W,
     DEFAULT_OVER_MINUTES,
@@ -50,7 +53,16 @@ from .const import (
     STATE_RUNNING,
 )
 from .cycle import parse_float
-from .load import ACTION_PAUSE, LoadCandidate, LoadManager, normalize_power_w
+from .load import (
+    ACTION_PAUSE,
+    LoadCandidate,
+    LoadManager,
+    build_climate_load_configs,
+    climate_restore_calls,
+    climate_saved_state,
+    is_climate_running,
+    normalize_power_w,
+)
 
 _LOGGER = logging.getLogger(__name__)
 STORAGE_VERSION = 1
@@ -143,6 +155,45 @@ class HomeCoordinator:
                     ),
                 )
             )
+        result.extend(self._climate_candidates())
+        return result
+
+    def _climate_candidates(self) -> list[LoadCandidate]:
+        """Climatizzatori configurati negli slot della voce Casa."""
+        result = []
+        for slot in build_climate_load_configs(self.cfg, MAX_CLIMATE_LOADS):
+            entity_id = slot["entity_id"]
+            state = self.hass.states.get(entity_id)
+            available = state is not None and state.state not in (
+                "unavailable", "unknown",
+            )
+            name = (
+                state.attributes.get("friendly_name")
+                if state is not None
+                else None
+            ) or entity_id
+            result.append(
+                LoadCandidate(
+                    entry_id=slot["entry_id"],
+                    name=name,
+                    priority=slot["priority"],
+                    running=available and is_climate_running(state.state),
+                    pausable=True,
+                    remote_ok=True,
+                    has_pause_command=available,
+                    has_resume_command=available,
+                    typical_power_w=slot["typical_power_w"],
+                    power_entity=slot["power_entity"],
+                    current_draw_w=self._appliance_draw_w(
+                        slot["power_entity"]
+                    ),
+                    kind="climate",
+                    entity_id=entity_id,
+                    min_off_minutes=CLIMATE_MIN_OFF_MINUTES,
+                    min_on_minutes=CLIMATE_MIN_ON_MINUTES,
+                    drop_if_running_while_paused=True,
+                )
+            )
         return result
 
     def _appliance_draw_w(self, entity_id: str | None) -> float | None:
@@ -200,6 +251,8 @@ class HomeCoordinator:
                         )
                     ),
                     "paused_at": info.paused_at if info else None,
+                    "kind": c.kind,
+                    "entity_id": c.entity_id,
                     "resume_below_w": (
                         round(self.manager.threshold_w - estimated)
                         if estimated
@@ -259,20 +312,33 @@ class HomeCoordinator:
 
     def _evaluate(self) -> None:
         candidates = self.candidates()
+        now = dt_util.utcnow().timestamp()
         self.manager.forget_missing({c.entry_id for c in candidates})
         self.manager.forget_stopped(candidates)
+        dropped = self.manager.forget_manual_overrides(candidates, now)
+        if dropped:
+            _LOGGER.info(
+                "Clima riacceso a mano, fuori dalla gestione carichi: %s",
+                ", ".join(dropped),
+            )
+            self.hass.async_create_task(
+                self._store.async_save(self.manager.to_dict())
+            )
         estimates_before = {
             entry_id: (info.estimated_draw_w, info.estimate_source)
             for entry_id, info in self.manager.paused_info.items()
         }
-        action = self.manager.update(
-            self.power_w, dt_util.utcnow().timestamp(), candidates
-        )
+        saved_before = {
+            entry_id: info.saved_state
+            for entry_id, info in self.manager.paused_info.items()
+        }
+        action = self.manager.update(self.power_w, now, candidates)
         if action is not None:
             kind, target = action
             self.hass.async_create_task(
                 self._async_act(
-                    kind, target, estimates_before.get(target.entry_id)
+                    kind, target, estimates_before.get(target.entry_id),
+                    saved_before.get(target.entry_id),
                 )
             )
             self.hass.async_create_task(
@@ -280,29 +346,40 @@ class HomeCoordinator:
             )
         self._notify_listeners()
 
-    async def _async_act(self, kind: str, target: LoadCandidate, estimated_before=None) -> None:
-        coord = self.hass.data.get(DOMAIN, {}).get(target.entry_id)
-        if coord is None:
-            return
-        entity_id = coord.cfg.get(
-            CONF_PAUSE_ENTITY if kind == ACTION_PAUSE else CONF_START_ENTITY
-        )
-        if not entity_id:
-            return
-        domain = entity_id.split(".")[0]
-        if domain == "button":
-            service = ("button", "press")
-        elif kind == ACTION_PAUSE:
-            service = ("switch", "toggle")
+    async def _async_act(
+        self, kind: str, target: LoadCandidate, estimated_before=None,
+        saved_state=None,
+    ) -> None:
+        if target.kind == "climate":
+            ok = await self._async_act_climate(kind, target, saved_state)
+            if not ok:
+                return
         else:
-            service = ("switch", "turn_on")
-        try:
-            await self.hass.services.async_call(
-                service[0], service[1], {"entity_id": entity_id}, blocking=False
+            coord = self.hass.data.get(DOMAIN, {}).get(target.entry_id)
+            if coord is None:
+                return
+            entity_id = coord.cfg.get(
+                CONF_PAUSE_ENTITY if kind == ACTION_PAUSE else CONF_START_ENTITY
             )
-        except Exception:  # noqa: BLE001
-            _LOGGER.exception("Comando gestione carichi fallito per %s", target.name)
-            return
+            if not entity_id:
+                return
+            domain = entity_id.split(".")[0]
+            if domain == "button":
+                service = ("button", "press")
+            elif kind == ACTION_PAUSE:
+                service = ("switch", "toggle")
+            else:
+                service = ("switch", "turn_on")
+            try:
+                await self.hass.services.async_call(
+                    service[0], service[1], {"entity_id": entity_id},
+                    blocking=False,
+                )
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception(
+                    "Comando gestione carichi fallito per %s", target.name
+                )
+                return
         power = self.power_w
         threshold = self.manager.threshold_w
         info = self.manager.paused_info.get(target.entry_id)
@@ -345,6 +422,8 @@ class HomeCoordinator:
             {
                 "name": target.name,
                 "entry_id": target.entry_id,
+                "kind": target.kind,
+                "entity_id": target.entity_id,
                 "priority": target.priority,
                 "power_w": power,
                 "estimated_draw_w": estimated,
@@ -355,6 +434,49 @@ class HomeCoordinator:
         )
         await self._async_notify(icon, target.name, message)
         self._notify_listeners()
+
+    async def _async_act_climate(
+        self, kind: str, target: LoadCandidate, saved_state=None
+    ) -> bool:
+        """Pausa clima = spegni salvando stato; ripresa = ripristina."""
+        entity_id = target.entity_id
+        if not entity_id:
+            return False
+        try:
+            if kind == ACTION_PAUSE:
+                state = self.hass.states.get(entity_id)
+                if state is not None and is_climate_running(state.state):
+                    info = self.manager.paused_info.get(target.entry_id)
+                    if info is not None:
+                        info.saved_state = climate_saved_state(
+                            state.state, state.attributes
+                        )
+                        await self._store.async_save(self.manager.to_dict())
+                await self.hass.services.async_call(
+                    "climate", "set_hvac_mode",
+                    {"entity_id": entity_id, "hvac_mode": "off"},
+                    blocking=False,
+                )
+            else:
+                calls = climate_restore_calls(saved_state)
+                if not calls:
+                    _LOGGER.warning(
+                        "Ripresa clima %s senza stato salvato: salto",
+                        target.name,
+                    )
+                    return False
+                for service, data in calls:
+                    await self.hass.services.async_call(
+                        "climate", service,
+                        {"entity_id": entity_id, **data},
+                        blocking=False,
+                    )
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception(
+                "Comando clima gestione carichi fallito per %s", target.name
+            )
+            return False
+        return True
 
     async def _async_notify(self, icon: str, name: str, message: str) -> None:
         service = (self.cfg.get(CONF_NOTIFY_SERVICE) or "").strip()

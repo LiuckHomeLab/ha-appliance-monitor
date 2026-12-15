@@ -95,3 +95,16 @@ def test_power_entity_set_clear_reload():
     # senza toccare il campo lo lascia cancellato.
     saved = build_options({"name": "Lavatrice"}, OPTIONAL)
     assert {**entry_data, **saved}["power_entity"] is None
+
+
+def test_climate_slot_clear_removes_it():
+    # Slot clima svuotato nelle opzioni: None esplicito, il valore
+    # originale in entry.data non riemerge nel merge.
+    optional = OPTIONAL + ("climate_1_entity", "climate_1_power_entity")
+    entry_data = {"name": "Casa",
+                  "climate_1_entity": "climate.clima_piano_terra",
+                  "climate_1_power_entity": "sensor.clima_potenza"}
+    saved = build_options({"name": "Casa"}, optional)
+    merged = {**entry_data, **saved}
+    assert merged["climate_1_entity"] is None
+    assert merged["climate_1_power_entity"] is None

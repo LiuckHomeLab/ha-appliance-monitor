@@ -37,6 +37,14 @@ class LoadCandidate:
     typical_power_w: float | None = None
     power_entity: str | None = None
     current_draw_w: float | None = None  # lettura sensore, gia' in W
+    kind: str = "appliance"  # "appliance" | "climate"
+    entity_id: str | None = None  # entita' climate, se kind climate
+    # Protezione compressore climatizzatori (0 = nessun vincolo).
+    min_off_minutes: float = 0.0
+    min_on_minutes: float = 0.0
+    # True per i clima: se torna in funzione mentre e' in pausa da
+    # gestione carichi, l'utente l'ha riacceso a mano: dimenticarlo.
+    drop_if_running_while_paused: bool = False
 
     @property
     def can_pause(self) -> bool:
@@ -52,9 +60,23 @@ class LoadCandidate:
         return self.remote_ok and self.has_resume_command
 
 
-def pick_pause(candidates: list[LoadCandidate], paused: set[str]) -> LoadCandidate | None:
-    """Priorita' piu' bassa (numero alto) tra pausabili in funzione."""
+def pick_pause(candidates, paused, now=None, resumed_at=None):
+    """Priorita' piu' bassa (numero alto) tra pausabili in funzione.
+
+    Anti short-cycle: chi e' appena ripreso (clima, min_on_minutes)
+    viene saltato finche' ci sono altri carichi da pausare; se resta
+    solo lui, si aspetta che il vincolo scada.
+    """
     eligible = [c for c in candidates if c.can_pause and c.entry_id not in paused]
+    if now is not None and resumed_at:
+        eligible = [
+            c for c in eligible
+            if not (
+                c.min_on_minutes
+                and resumed_at.get(c.entry_id) is not None
+                and now - resumed_at[c.entry_id] < c.min_on_minutes * 60
+            )
+        ]
     if not eligible:
         return None
     # A parita' di priorita', ordine alfabetico stabile.
@@ -69,6 +91,9 @@ class PausedInfo:
     paused_at: float | None = None
     power_before_w: float | None = None
     estimate_source: str | None = None  # "sensore" | "typical" | "drop" | None
+    # Clima: stato da ripristinare alla ripresa (hvac_mode, temperatura,
+    # preset, ventola, swing), salvato al momento della pausa.
+    saved_state: dict | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -76,6 +101,7 @@ class PausedInfo:
             "paused_at": self.paused_at,
             "power_before_w": self.power_before_w,
             "estimate_source": self.estimate_source,
+            "saved_state": self.saved_state,
         }
 
     @classmethod
@@ -87,6 +113,7 @@ class PausedInfo:
             paused_at=data.get("paused_at"),
             power_before_w=data.get("power_before_w"),
             estimate_source=data.get("estimate_source"),
+            saved_state=data.get("saved_state"),
         )
 
 
@@ -130,7 +157,7 @@ def fits_headroom(power_w, estimated_draw_w, threshold_w) -> bool:
 
 
 def pick_resume(candidates, paused, power_w=None, threshold_w=None,
-                estimates=None):
+                estimates=None, now=None):
     """Ripresa: piu' importante tra i pausati che rientra nel margine.
 
     estimates: dict entry_id -> PausedInfo (o None). Senza power/
@@ -140,9 +167,23 @@ def pick_resume(candidates, paused, power_w=None, threshold_w=None,
     if not eligible:
         return None
     ordered = sorted(eligible, key=lambda c: (c.priority, c.name.lower()))
+    estimates = estimates or {}
+    if now is not None:
+        # Protezione compressore: niente ripresa prima di min_off.
+        ordered = [
+            c for c in ordered
+            if not (
+                c.min_off_minutes
+                and estimates.get(c.entry_id) is not None
+                and estimates[c.entry_id].paused_at is not None
+                and now - estimates[c.entry_id].paused_at
+                < c.min_off_minutes * 60
+            )
+        ]
+        if not ordered:
+            return None
     if power_w is None or threshold_w is None:
         return ordered[0]
-    estimates = estimates or {}
     for c in ordered:
         info = estimates.get(c.entry_id)
         est = info.estimated_draw_w if info else None
@@ -169,6 +210,7 @@ class LoadManager:
     over_minutes: float = 2.0
     under_minutes: float = 5.0
     _paused: dict = field(default_factory=dict)
+    _resumed_at: dict = field(default_factory=dict)
     _over_since: float | None = None
     _under_since: float | None = None
 
@@ -217,7 +259,10 @@ class LoadManager:
                 return None
             if now - self._over_since < self.over_minutes * 60:
                 return None
-            target = pick_pause(candidates, self.paused)
+            target = pick_pause(
+                candidates, self.paused, now=now,
+                resumed_at=self._resumed_at,
+            )
             # Riparte il conteggio anche senza candidati: niente spam,
             # si riprova dopo un altro intervallo pieno.
             self._over_since = now
@@ -249,7 +294,7 @@ class LoadManager:
             return None
         target = pick_resume(
             candidates, self.paused, power_w=power_w,
-            threshold_w=self.threshold_w, estimates=self._paused,
+            threshold_w=self.threshold_w, estimates=self._paused, now=now,
         )
         if target is None:
             # Nessuno rientra nel margine: non azzerare il timer,
@@ -257,6 +302,7 @@ class LoadManager:
             return None
         self._under_since = now
         self._paused.pop(target.entry_id, None)
+        self._resumed_at[target.entry_id] = now
         return (ACTION_RESUME, target)
 
     def _measure_drops(self, power_w: float, now: float) -> None:
@@ -278,6 +324,34 @@ class LoadManager:
         self._paused = {
             k: v for k, v in self._paused.items() if k in known_entry_ids
         }
+        self._resumed_at = {
+            k: v for k, v in self._resumed_at.items()
+            if k in known_entry_ids
+        }
+
+    def forget_manual_overrides(
+        self, candidates: list[LoadCandidate], now: float,
+        grace_seconds: float = 60.0,
+    ) -> list[str]:
+        """Clima riacceso a mano mentre era in pausa: non combatterlo.
+
+        Grazia iniziale: subito dopo il comando di spegnimento il
+        clima puo' risultare ancora acceso per qualche secondo.
+        Restituisce gli entry_id dimenticati.
+        """
+        dropped = []
+        for c in candidates:
+            info = self._paused.get(c.entry_id)
+            if info is None or not c.drop_if_running_while_paused:
+                continue
+            if not c.running:
+                continue
+            if info.paused_at is not None and now - info.paused_at < grace_seconds:
+                continue
+            self._paused.pop(c.entry_id, None)
+            self._resumed_at[c.entry_id] = now
+            dropped.append(c.entry_id)
+        return dropped
 
     def forget_stopped(self, candidates: list[LoadCandidate]) -> None:
         """Dimentica arrestati senza ripresa (es. lavastoviglie spenta
@@ -292,7 +366,8 @@ class LoadManager:
             "paused": {
                 entry_id: info.to_dict()
                 for entry_id, info in sorted(self._paused.items())
-            }
+            },
+            "resumed_at": dict(sorted(self._resumed_at.items())),
         }
 
     @classmethod
@@ -302,4 +377,75 @@ class LoadManager:
             paused = data.get("paused") or {}
             # Formato vecchio: lista di entry_id senza stime.
             manager.paused = paused
+            manager._resumed_at = dict(data.get("resumed_at") or {})
         return manager
+
+
+# -- Climatizzatori come carichi (logica pura) ------------------------
+
+def build_climate_load_configs(cfg: dict, max_slots: int = 4) -> list[dict]:
+    """Slot climatizzatori attivi dalla config della voce Casa.
+
+    Uno slot e' attivo solo con entita' climate impostata e enabled
+    non falso. Svuotare l'entita' nelle opzioni rimuove lo slot
+    (il valore salvato diventa None e qui viene scartato).
+    """
+    result = []
+    for index in range(1, max_slots + 1):
+        entity_id = cfg.get(f"climate_{index}_entity") or None
+        if not entity_id:
+            continue
+        if cfg.get(f"climate_{index}_enabled") is False:
+            continue
+        priority = cfg.get(f"climate_{index}_priority")
+        typical = cfg.get(f"climate_{index}_typical_power_w")
+        result.append({
+            "entry_id": f"climate:{entity_id}",
+            "entity_id": entity_id,
+            "priority": int(priority) if priority else 30,
+            "typical_power_w": float(typical) if typical else 1200.0,
+            "power_entity": cfg.get(f"climate_{index}_power_entity") or None,
+        })
+    return result
+
+
+def is_climate_running(hvac_mode) -> bool:
+    """In funzione = modo HVAC diverso da off/non disponibile."""
+    return bool(hvac_mode) and str(hvac_mode).lower() not in (
+        "off", "unavailable", "unknown", "none",
+    )
+
+
+def climate_saved_state(hvac_mode, attributes: dict | None) -> dict:
+    """Stato clima da ripristinare alla ripresa."""
+    attrs = attributes or {}
+    saved = {"hvac_mode": hvac_mode}
+    for key in ("temperature", "preset_mode", "fan_mode", "swing_mode"):
+        if attrs.get(key) is not None:
+            saved[key] = attrs[key]
+    return saved
+
+
+def climate_restore_calls(saved: dict | None) -> list[tuple[str, dict]]:
+    """Chiamate climate.* per ripristinare lo stato salvato.
+
+    Restituisce (servizio, dati senza entity_id) in ordine: modo,
+    temperatura, preset, ventola, swing. Senza stato salvato o con
+    modo off/non valido: nessuna chiamata (non riaccendere a caso).
+    """
+    if not saved or not is_climate_running(saved.get("hvac_mode")):
+        return []
+    mode = saved["hvac_mode"]
+    calls: list[tuple[str, dict]] = [("set_hvac_mode", {"hvac_mode": mode})]
+    if saved.get("temperature") is not None:
+        calls.append(("set_temperature", {
+            "temperature": saved["temperature"], "hvac_mode": mode,
+        }))
+    if saved.get("preset_mode") is not None:
+        calls.append(("set_preset_mode", {"preset_mode": saved["preset_mode"]}))
+    if saved.get("fan_mode") is not None:
+        calls.append(("set_fan_mode", {"fan_mode": saved["fan_mode"]}))
+    if saved.get("swing_mode") is not None:
+        calls.append(("set_swing_mode", {"swing_mode": saved["swing_mode"]}))
+    return calls
+

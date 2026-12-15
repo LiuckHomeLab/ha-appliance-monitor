@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.4.20"
+VERSION = "0.4.21"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -170,3 +170,25 @@ DEFAULT_OVER_MINUTES = 2.0
 DEFAULT_UNDER_MINUTES = 5.0
 EVENT_LOAD_PAUSED = "appliance_monitor_load_paused"
 EVENT_LOAD_RESUMED = "appliance_monitor_load_resumed"
+
+# Climatizzatori come carichi gestiti (v0.4.21): slot nelle opzioni
+# della voce Casa. Opt-in: senza entita' configurata nessuno slot e'
+# attivo. Le zone riscaldamento a gas non sono incluse di default.
+MAX_CLIMATE_LOADS = 4
+DEFAULT_CLIMATE_PRIORITY = 30
+DEFAULT_CLIMATE_TYPICAL_POWER_W = 1200.0
+# Protezione compressore: ripresa non prima di 3 min dalla pausa,
+# nuova pausa non prima di 5 min dalla ripresa (anti short-cycle).
+CLIMATE_MIN_OFF_MINUTES = 3.0
+CLIMATE_MIN_ON_MINUTES = 5.0
+
+
+def climate_slot_keys(index: int) -> dict:
+    """Chiavi config dello slot climatizzatore (1-based)."""
+    return {
+        "entity": f"climate_{index}_entity",
+        "enabled": f"climate_{index}_enabled",
+        "priority": f"climate_{index}_priority",
+        "typical_power_w": f"climate_{index}_typical_power_w",
+        "power_entity": f"climate_{index}_power_entity",
+    }

@@ -64,6 +64,10 @@ from .const import (
     DEFAULT_POWER_START_W,
     DEFAULT_THRESHOLD_PCT,
     DEFAULT_UNDER_MINUTES,
+    DEFAULT_CLIMATE_PRIORITY,
+    DEFAULT_CLIMATE_TYPICAL_POWER_W,
+    MAX_CLIMATE_LOADS,
+    climate_slot_keys,
     DOMAIN,
     ENTRY_KIND_APPLIANCE,
     ENTRY_KIND_HOME,
@@ -99,6 +103,15 @@ APPLIANCE_OPTIONAL_KEYS = (
 HOME_OPTIONAL_KEYS = (
     CONF_HOME_POWER_ENTITY,
     CONF_NOTIFY_SERVICE,
+    # Slot climatizzatori: svuotare entita'/sensore li rimuove davvero.
+    *(
+        key
+        for index in range(1, MAX_CLIMATE_LOADS + 1)
+        for key in (
+            climate_slot_keys(index)["entity"],
+            climate_slot_keys(index)["power_entity"],
+        )
+    ),
 )
 
 
@@ -262,9 +275,8 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
 
 
 def build_home_schema(defaults: dict[str, Any]) -> vol.Schema:
-    """Schema voce Casa: gestione carichi."""
-    return vol.Schema(
-        {
+    """Schema voce Casa: gestione carichi + slot climatizzatori."""
+    schema: dict[Any, Any] = {
             vol.Required(
                 CONF_NAME, default=defaults.get(CONF_NAME, "Casa")
             ): selector.TextSelector(),
@@ -286,8 +298,28 @@ def build_home_schema(defaults: dict[str, Any]) -> vol.Schema:
                 default=defaults.get(CONF_UNDER_MINUTES, DEFAULT_UNDER_MINUTES),
             ): _number(0, 120, "min"),
             _optional(CONF_NOTIFY_SERVICE, defaults): selector.TextSelector(),
-        }
-    )
+    }
+    # Climatizzatori come carichi gestiti (opt-in): fino a
+    # MAX_CLIMATE_LOADS slot. Slot attivo solo con entita' impostata
+    # e abilitato; svuotare l'entita' rimuove lo slot.
+    for index in range(1, MAX_CLIMATE_LOADS + 1):
+        keys = climate_slot_keys(index)
+        schema[_optional(keys["entity"], defaults)] = _entity("climate")
+        schema[vol.Required(
+            keys["enabled"], default=defaults.get(keys["enabled"], True)
+        )] = selector.BooleanSelector()
+        schema[vol.Required(
+            keys["priority"],
+            default=defaults.get(keys["priority"], DEFAULT_CLIMATE_PRIORITY),
+        )] = _number(1, 999, "")
+        schema[vol.Required(
+            keys["typical_power_w"],
+            default=defaults.get(
+                keys["typical_power_w"], DEFAULT_CLIMATE_TYPICAL_POWER_W
+            ),
+        )] = _number(0, 10000, "W")
+        schema[_optional(keys["power_entity"], defaults)] = _entity("sensor")
+    return vol.Schema(schema)
 
 
 def _clean(user_input: dict[str, Any]) -> dict[str, Any]:

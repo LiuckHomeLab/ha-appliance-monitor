@@ -252,3 +252,137 @@ def test_pause_invalid_sensor_falls_back_to_typical_then_drop():
     m.update(2300, 61 + 45, loads)
     assert m.paused_info["b"].estimated_draw_w == 900
     assert m.paused_info["b"].estimate_source == "drop"
+
+
+def clima(entry_id="climate:climate.clima_piano_terra", name="Clima PT",
+          priority=20, **kw):
+    defaults = dict(kind="climate", entity_id="climate.clima_piano_terra",
+                    min_off_minutes=3, min_on_minutes=5,
+                    drop_if_running_while_paused=True,
+                    typical_power_w=1200)
+    defaults.update(kw)
+    return cand(entry_id, name, priority, **defaults)
+
+
+def test_climate_slots_add_remove_defaults():
+    cfg = {
+        "climate_1_entity": "climate.clima_piano_terra",
+        "climate_1_enabled": True,
+        "climate_1_priority": 20,
+        "climate_1_typical_power_w": 1200,
+        "climate_2_entity": "climate.clima_primo_piano",
+        "climate_2_enabled": False,          # disabilitato: fuori
+        "climate_3_entity": None,            # svuotato nelle opzioni
+        "climate_4_entity": "",
+    }
+    slots = load.build_climate_load_configs(cfg)
+    assert len(slots) == 1
+    assert slots[0]["entry_id"] == "climate:climate.clima_piano_terra"
+    assert slots[0]["priority"] == 20
+    assert slots[0]["typical_power_w"] == 1200
+    # Default priorita'/tipica se non impostati.
+    slots = load.build_climate_load_configs(
+        {"climate_1_entity": "climate.x"})
+    assert slots[0]["priority"] == 30
+    assert slots[0]["typical_power_w"] == 1200
+    assert load.build_climate_load_configs({}) == []
+
+
+def test_climate_running_and_saved_state_restore():
+    assert load.is_climate_running("cool")
+    assert load.is_climate_running("heat")
+    assert not load.is_climate_running("off")
+    assert not load.is_climate_running("unavailable")
+    assert not load.is_climate_running(None)
+    saved = load.climate_saved_state("cool", {
+        "temperature": 24, "preset_mode": "comfort",
+        "fan_mode": "auto", "swing_mode": "off", "current_temperature": 26,
+    })
+    assert saved == {"hvac_mode": "cool", "temperature": 24,
+                     "preset_mode": "comfort", "fan_mode": "auto",
+                     "swing_mode": "off"}
+    calls = load.climate_restore_calls(saved)
+    assert calls[0] == ("set_hvac_mode", {"hvac_mode": "cool"})
+    assert ("set_temperature", {"temperature": 24, "hvac_mode": "cool"}) in calls
+    assert ("set_preset_mode", {"preset_mode": "comfort"}) in calls
+    assert ("set_fan_mode", {"fan_mode": "auto"}) in calls
+    # Senza stato salvato o modo off: non riaccendere a caso.
+    assert load.climate_restore_calls(None) == []
+    assert load.climate_restore_calls({"hvac_mode": "off"}) == []
+
+
+def test_climate_interleaved_priority_and_headroom():
+    loads = [cand("a", "Lavatrice", 10, typical_power_w=1500),
+             clima(priority=20),
+             cand("b", "Asciugatrice", 50, typical_power_w=1000)]
+    # Sacrificio: asciugatrice (50), poi clima (20), poi lavatrice (10).
+    assert load.pick_pause(loads, set()).entry_id == "b"
+    assert load.pick_pause(loads, {"b"}).entry_id.startswith("climate:")
+    # Clima spento: mai candidato.
+    off = clima(running=False)
+    assert load.pick_pause([off], set()) is None
+    # Ripresa con margine: 1600 + 1200 > 2700 no; 1400 + 1200 < 2700 si'.
+    m = manager(max_power_w=3000, under_minutes=1)
+    cid = loads[1].entry_id
+    m.paused = {cid: {"estimated_draw_w": 1200, "paused_at": 0,
+                      "estimate_source": "typical",
+                      "saved_state": {"hvac_mode": "cool", "temperature": 24}}}
+    assert m.update(1600, 1000, loads) is None
+    assert m.update(1600, 1061, loads) is None
+    action = m.update(1400, 1070, loads)
+    assert action[0] == "resume" and action[1].entry_id == cid
+
+
+def test_climate_anti_short_cycle():
+    c = clima()
+    m = manager(max_power_w=3000, over_minutes=1, under_minutes=1)
+    # Pausa a t=61.
+    m.update(3200, 0, [c])
+    assert m.update(3200, 61, [c])[0] == "pause"
+    # Sotto soglia subito: niente ripresa prima di 3 min di off,
+    # anche se il ritardo sotto soglia (1 min) e' passato.
+    assert m.update(1000, 70, [c]) is None
+    assert m.update(1000, 61 + 150, [c]) is None   # 2.5 min < 3
+    assert m.update(1000, 61 + 181, [c])[0] == "resume"
+    # Ripreso a t=242: nuova pausa non prima di 5 min di on.
+    resumed_at = 61 + 181
+    m.update(3200, resumed_at + 10, [c])
+    assert m.update(3200, resumed_at + 71, [c]) is None   # vincolo on
+    m.update(3200, resumed_at + 200, [c])
+    assert m.update(3200, resumed_at + 301, [c])[0] == "pause"
+    # Con altro carico disponibile, si pausa quello durante il vincolo.
+    other = cand("b", "Asciugatrice", 50)
+    assert load.pick_pause(
+        [c, other], set(), now=resumed_at + 60,
+        resumed_at={c.entry_id: resumed_at}).entry_id == "b"
+
+
+def test_climate_manual_override_drop():
+    c = clima()
+    m = manager(max_power_w=3000, over_minutes=1)
+    m.paused = {c.entry_id: {"estimated_draw_w": 1200, "paused_at": 1000,
+                             "saved_state": {"hvac_mode": "cool"}}}
+    # Grazia 60s: ancora acceso subito dopo lo spegnimento, non drop.
+    assert m.forget_manual_overrides([c], now=1030) == []
+    assert c.entry_id in m.paused
+    # Riacceso a mano dopo la grazia: dimenticato, anti short-cycle armato.
+    assert m.forget_manual_overrides([c], now=1200) == [c.entry_id]
+    assert m.paused == set()
+    # Spento (pausa regolare): resta nel set.
+    m.paused = {c.entry_id: {"paused_at": 1000}}
+    assert m.forget_manual_overrides([clima(running=False)], now=2000) == []
+    assert c.entry_id in m.paused
+
+
+def test_climate_paused_state_persistence():
+    m = manager()
+    cid = "climate:climate.clima_piano_terra"
+    m.paused = {cid: {"estimated_draw_w": 1200, "paused_at": 5,
+                      "saved_state": {"hvac_mode": "heat",
+                                      "temperature": 21,
+                                      "preset_mode": "none"}}}
+    m._resumed_at = {"altro": 99}
+    restored = LoadManager.from_dict(m.to_dict())
+    assert restored.paused_info[cid].saved_state["hvac_mode"] == "heat"
+    assert restored.paused_info[cid].saved_state["temperature"] == 21
+    assert restored._resumed_at == {"altro": 99}
