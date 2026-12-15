@@ -1142,30 +1142,47 @@ window.customCards.push({
 });
 
 class ApplianceCoverCard extends HTMLElement {
-  setConfig(config){ if(!config.entity) throw new Error("entity required"); this._config=config; this._render(); }
+  setConfig(config){ if(!config.entity) throw new Error("entity required"); this._config=config; this._sig=null; this._render(); }
   set hass(hass){ this._hass=hass; this._render(); }
   getCardSize(){ return 4; }
   static getConfigElement(){ return document.createElement("appliance-climate-card-editor"); }
   static getStubConfig(){ return {entity:"cover.garage_door"}; }
+  disconnectedCallback(){ if(this._raf) cancelAnimationFrame(this._raf); this._raf=null; }
   _call(service){ this._hass.callService("cover",service,{entity_id:this._config.entity}); }
+  _duration(st){
+    const v=Number((st&&st.attributes.transition_duration) ?? this._config.transition_duration ?? 20);
+    return v>0?v:20;
+  }
   _render(){
     if(!this._hass||!this._config) return;
     const st=this._hass.states[this._config.entity];
-    const title=this._config.name||(st&&st.attributes.friendly_name)||this._config.entity;
     const state=st?st.state:"unavailable";
-    const labels={open:"Aperta",closed:"Chiusa",opening:"Apertura…",closing:"Chiusura…",unavailable:"Non disponibile",unknown:"Sconosciuto"};
+    const dur=this._duration(st);
+    // Firma: ricostruisci il DOM solo se cambia stato/inizio movimento,
+    // altrimenti gli aggiornamenti hass riavvierebbero l'animazione.
+    const sig=[state,st?st.last_changed:"",dur,
+      st?st.attributes.supported_features:""].join("|");
+    if(sig===this._sig) return;
+    this._sig=sig;
+    if(this._raf) cancelAnimationFrame(this._raf);
+    const title=this._config.name||(st&&st.attributes.friendly_name)||this._config.entity;
+    const moving=state==="opening"||state==="closing";
     const open=state==="open"||state==="opening";
-    const color=open?"#ef4444":"#22c55e";
-    const doorY=open?18:52;
+    const canStop=!!(st&&((st.attributes.supported_features||0)&8));
+    const labels={open:"Aperta",closed:"Chiusa",opening:"In apertura…",closing:"In chiusura…",
+      unavailable:"Non disponibile",unknown:"Sconosciuto"};
+    const chipColor=moving?"#f59e0b":(open?"#ef4444":"#22c55e");
+    const btn=(svc,label,bg,fg,dis)=>`<button data-cover="${svc}" ${dis?"disabled":""} style="border:0;border-radius:14px;padding:10px 6px;cursor:${dis?"default":"pointer"};font:inherit;font-weight:700;font-size:17px;opacity:${dis?.55:1};background:${bg};color:${fg}">${label}</button>`;
+    const grey="var(--secondary-background-color)", greyFg="var(--secondary-text-color)";
     this.innerHTML=`<ha-card style="border-radius:24px;padding:18px">
       <div style="display:flex;justify-content:space-between;align-items:flex-start">
         <div><div style="font-size:19px;font-weight:750">${esc(title)}</div>
-        <div style="font-size:12px;color:var(--secondary-text-color);margin-top:3px">${labels[state]||esc(state)}</div></div>
-        <span style="border-radius:99px;padding:7px 11px;font-size:10px;font-weight:750;letter-spacing:.3px;background:var(--secondary-background-color);color:${color}">● ${(labels[state]||state).toUpperCase()}</span>
+        <div id="ac-sub" style="font-size:12px;color:var(--secondary-text-color);margin-top:3px">${labels[state]||esc(state)}</div></div>
+        <span id="ac-chip" style="border-radius:99px;padding:7px 11px;font-size:10px;font-weight:750;letter-spacing:.3px;background:var(--secondary-background-color);color:${chipColor}">● ${(labels[state]||state).toUpperCase()}</span>
       </div>
       <div style="display:grid;grid-template-columns:1.35fr .85fr;gap:14px;align-items:stretch;margin-top:12px">
         <div style="display:flex;align-items:center">
-          <svg viewBox="0 0 200 150" style="width:100%;height:168px">
+          <svg viewBox="0 0 200 150" style="width:100%;height:210px">
             <defs><clipPath id="ac-garage-clip"><rect x="24" y="16" width="152" height="122" rx="8"/></clipPath>
             <linearGradient id="ac-car-body" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#94a3b8"/><stop offset=".25" stop-color="#f8fafc"/><stop offset=".55" stop-color="#e2e8f0"/><stop offset="1" stop-color="#7c8da6"/></linearGradient>
             <linearGradient id="ac-car-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0f2fe"/><stop offset=".5" stop-color="#7dd3fc"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
@@ -1183,20 +1200,42 @@ class ApplianceCoverCard extends HTMLElement {
               <rect x="90" y="121" width="20" height="7" rx="2" fill="#fff"/>
               <ellipse cx="50" cy="97" rx="8" ry="5" fill="#cbd5e1"/><ellipse cx="150" cy="97" rx="8" ry="5" fill="#94a3b8"/>
             </g>
-            <g clip-path="url(#ac-garage-clip)"><g style="transition:transform .8s ease" transform="translate(0 ${open?-112:0})">
+            <g clip-path="url(#ac-garage-clip)"><g id="ac-panels">
               ${[0,1,2,3].map(i=>`<g><rect x="28" y="${20+i*29}" width="144" height="27" rx="5" fill="#dbe4f0"/><rect x="28" y="${20+i*29}" width="144" height="9" rx="4" fill="#f8fafc"/><rect x="28" y="${40+i*29}" width="144" height="4" fill="#b6c3d9"/>
                 ${i===0?[0,1,2,3].map(j=>`<rect x="${40+j*34}" y="26" width="26" height="13" rx="3" fill="#93c5fd"/>`).join(""):""}</g>`).join("")}
             </g></g>
             <line x1="18" y1="140" x2="182" y2="140" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
           </svg>
         </div>
-        <div style="display:grid;grid-template-rows:1fr 1fr 1fr;gap:9px">
-          <button data-cover="open_cover" ${state==="open"?"disabled":""} style="border:0;border-radius:14px;padding:10px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"var(--secondary-background-color)":"#ef4444"};color:${open?"var(--secondary-text-color)":"#fff"}">▲ Apri</button>
-          <button data-cover="stop_cover" style="border:0;border-radius:14px;padding:10px 6px;cursor:pointer;font:inherit;font-weight:700;background:var(--secondary-background-color);color:var(--primary-text-color)">■ Stop</button>
-          <button data-cover="close_cover" ${state==="closed"?"disabled":""} style="border:0;border-radius:14px;padding:10px 6px;cursor:pointer;font:inherit;font-weight:700;background:${open?"#22c55e":"var(--secondary-background-color)"};color:${open?"#fff":"var(--secondary-text-color)"}">▼ Chiudi</button>
+        <div style="display:grid;grid-template-rows:repeat(${canStop?3:2},1fr);gap:9px">
+          ${btn("open_cover","▲ Apri",open?grey:"#ef4444",open?greyFg:"#fff",open||moving)}
+          ${canStop?btn("stop_cover","■ Stop",grey,"var(--primary-text-color)",!moving):""}
+          ${btn("close_cover","▼ Chiudi",open&&!moving?"#22c55e":grey,open&&!moving?"#fff":greyFg,!open||moving)}
         </div>
       </div></ha-card>`;
     this.querySelectorAll("[data-cover]").forEach(el=>el.addEventListener("click",()=>this._call(el.dataset.cover)));
+    // Posizione pannelli sincronizzata al tempo reale trascorso da
+    // last_changed: riaprendo la plancia a metà movimento non riparte da 0.
+    const panels=this.querySelector("#ac-panels");
+    const chip=this.querySelector("#ac-chip"), sub=this.querySelector("#ac-sub");
+    const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+    if(!moving){
+      panels.setAttribute("transform",`translate(0 ${open?-112:0})`);
+      return;
+    }
+    const t0=st&&st.last_changed?Date.parse(st.last_changed):Date.now();
+    const tick=()=>{
+      const elapsed=(Date.now()-t0)/1000;
+      const frac=Math.min(1,Math.max(0,elapsed/dur));
+      const prog=state==="opening"?ease(frac):1-ease(frac);
+      panels.setAttribute("transform",`translate(0 ${-112*prog})`);
+      const left=Math.max(0,Math.ceil(dur-elapsed));
+      const word=state==="opening"?"IN APERTURA…":"IN CHIUSURA…";
+      chip.textContent=`● ${word} ${left} s`;
+      sub.textContent=`${state==="opening"?"Apertura":"Chiusura"} · ${left} s rimanenti`;
+      if(frac<1) this._raf=requestAnimationFrame(tick);
+    };
+    tick();
   }
 }
 customElements.define("appliance-cover-card", ApplianceCoverCard);
