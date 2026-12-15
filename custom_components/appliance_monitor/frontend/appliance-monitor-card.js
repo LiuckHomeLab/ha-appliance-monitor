@@ -617,6 +617,19 @@ const CLIMATE_ICONS = {
   auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M21 3v4h-4"/></svg>',
   heat_cool:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M21 3v4h-4"/></svg>',
 };
+const PRESET_ICONS = {
+  auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>',
+  eco:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19C5 10 12 4 20 4c0 8-5 15-14 15"/><path d="M5 19c3-6 7-10 12-12"/></svg>',
+  holiday:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M12 4l7 9H12M12 8L6 15h6"/><path d="M4 19h16l-2 3H6z"/></svg>',
+  manual:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  party:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c-1.5 1.2-2 5-2 5s3.8-.5 5-2M14 4c3-2 7-2 7-2s0 4-2 7l-8 8-5-5z"/><circle cx="15" cy="9" r="2"/></svg>',
+  cleaning:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>',
+  away:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>',
+  comfort:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/></svg>',
+  sleep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></svg>',
+};
+const PRESET_COLORS = {auto:"#22c55e",eco:"#16a34a",holiday:"#3896f8",manual:"#f59e0b",party:"#f97316",cleaning:"#38bdf8",away:"#94a3b8",comfort:"#ec4899",sleep:"#6366f1"};
+
 function climateIllustration(mode, color, display, uid){
   const active=mode!=="off";
   const drops=mode==="dry"?`<g fill="#7dd3fc">
@@ -757,8 +770,8 @@ class ApplianceClimateCard extends HTMLElement {
       ...info.filter(id=>["binary_sensor","switch"].includes(id.split(".")[0]))
         .map(id=>this._infoChip(id,t)),
     ].join("");
+    const presets=Array.isArray(attrs.preset_modes)?attrs.preset_modes:[];
     const selects=[
-      this._select("preset",t.preset,attrs.preset_modes,attrs.preset_mode,t.presetModes),
       this._select("fan",t.fan,attrs.fan_modes,attrs.fan_mode,t.fanModes),
       this._select("swing",t.swing,attrs.swing_modes,attrs.swing_mode,t.swingModes),
     ].join("");
@@ -858,6 +871,11 @@ class ApplianceClimateCard extends HTMLElement {
         ${mode===m&&m!=="off"?`style="background:${CLIMATE_COLORS[m]||color}"`:""}
         data-mode="${m}">${CLIMATE_ICONS[m]||""}<span>${esc(t.modes[m]||m)}</span></button>`).join("")}
     </div>`:""}
+    ${presets.length>1?`<div class="ac-modes" style="grid-template-columns:repeat(${presets.length},1fr)">${presets.map(pr=>
+      `<button class="ac-mode ${attrs.preset_mode===pr?"active":""}"
+        ${attrs.preset_mode===pr?`style="background:${PRESET_COLORS[pr]||color}"`:""}
+        data-preset="${esc(pr)}">${PRESET_ICONS[pr]||""}<span>${esc(t.presetModes[pr]||pr)}</span></button>`).join("")}
+    </div>`:""}
     ${selects?`<div class="ac-selects">${selects}</div>`:""}
     </ha-card>`;
     const step=Number(attrs.target_temp_step)||0.5;
@@ -871,6 +889,9 @@ class ApplianceClimateCard extends HTMLElement {
     const minus=this.querySelector("#ac-minus"), plus=this.querySelector("#ac-plus");
     if(minus) minus.addEventListener("click",()=>setTemp(-step));
     if(plus) plus.addEventListener("click",()=>setTemp(step));
+    this.querySelectorAll("[data-preset]").forEach(el=>
+      el.addEventListener("click",()=>this._call("set_preset_mode",
+        {entity_id:this._config.entity,preset_mode:el.dataset.preset})));
     this.querySelectorAll("[data-mode]").forEach(el=>
       el.addEventListener("click",()=>this._call("set_hvac_mode",
         {entity_id:this._config.entity,hvac_mode:el.dataset.mode})));
