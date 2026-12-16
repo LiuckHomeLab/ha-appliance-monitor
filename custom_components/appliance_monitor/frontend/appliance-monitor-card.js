@@ -591,8 +591,8 @@ class ApplianceMonitorCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get("appliance-monitor-card")) customElements.define("appliance-monitor-card", ApplianceMonitorCard);
-if (!customElements.get("appliance-monitor-card-editor")) customElements.define("appliance-monitor-card-editor", ApplianceMonitorCardEditor);
+try{ if(!customElements.get("appliance-monitor-card")) customElements.define("appliance-monitor-card",ApplianceMonitorCard); }catch(e){}
+try{ if(!customElements.get("appliance-monitor-card-editor")) customElements.define("appliance-monitor-card-editor",ApplianceMonitorCardEditor); }catch(e){}
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "appliance-monitor-card",
@@ -1051,8 +1051,8 @@ class ApplianceClimateCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get("appliance-climate-card")) customElements.define("appliance-climate-card", ApplianceClimateCard);
-if (!customElements.get("appliance-climate-card-editor")) customElements.define("appliance-climate-card-editor", ApplianceClimateCardEditor);
+try{ if(!customElements.get("appliance-climate-card")) customElements.define("appliance-climate-card",ApplianceClimateCard); }catch(e){}
+try{ if(!customElements.get("appliance-climate-card-editor")) customElements.define("appliance-climate-card-editor",ApplianceClimateCardEditor); }catch(e){}
 window.customCards.push({
   type: "appliance-climate-card",
   name: "Appliance Climate Card",
@@ -1184,8 +1184,8 @@ class ApplianceHomeCardEditor extends HTMLElement {
       {detail:{config},bubbles:true,composed:true}));
   }
 }
-if (!customElements.get("appliance-home-card")) customElements.define("appliance-home-card", ApplianceHomeCard);
-if (!customElements.get("appliance-home-card-editor")) customElements.define("appliance-home-card-editor", ApplianceHomeCardEditor);
+try{ if(!customElements.get("appliance-home-card")) customElements.define("appliance-home-card",ApplianceHomeCard); }catch(e){}
+try{ if(!customElements.get("appliance-home-card-editor")) customElements.define("appliance-home-card-editor",ApplianceHomeCardEditor); }catch(e){}
 window.customCards.push({
   type:"appliance-home-card",
   name:"Appliance Home Card",
@@ -1290,4 +1290,4 @@ class ApplianceCoverCard extends HTMLElement {
     tick();
   }
 }
-if (!customElements.get("appliance-cover-card")) customElements.define("appliance-cover-card", ApplianceCoverCard);
+try{ if(!customElements.get("appliance-cover-card")) customElements.define("appliance-cover-card",ApplianceCoverCard); }catch(e){}
