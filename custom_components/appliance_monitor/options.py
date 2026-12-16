@@ -19,7 +19,8 @@ from typing import Any, Iterable
 
 
 def build_options(
-    user_input: dict[str, Any], optional_keys: Iterable[str]
+    user_input: dict[str, Any], optional_keys: Iterable[str],
+    existing: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Dati da salvare nelle opzioni a partire dall'input del form.
 
@@ -29,11 +30,19 @@ def build_options(
     salvato in ``entry.data``.
     """
     optional = tuple(optional_keys)
+    # Salvataggio parziale (es. via REST): le chiavi non presenti
+    # nell'input conservano il valore esistente invece di sparire
+    # dalle opzioni e far riemergere entry.data (soglia Casa 90 -> 100).
     data = {
+        key: value
+        for key, value in (existing or {}).items()
+        if key not in optional and value not in (None, "", [])
+    }
+    data.update({
         key: value
         for key, value in user_input.items()
         if value not in (None, "", [])
-    }
+    })
     for key in optional:
         if key not in data:
             data[key] = None

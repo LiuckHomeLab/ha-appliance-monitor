@@ -1052,12 +1052,12 @@ const HOME_TEXT = {
   it:{title:"Casa",power:"Potenza casa",limit:"Limite contatore",threshold:"Soglia",
     ok:"● OK",over:"● SOPRA SOGLIA",paused:"⏸ CARICHI IN PAUSA",
     running:"in funzione",scheduledLoad:"programmata",pausedLoad:"in pausa (gestione carichi)",resumesBelow:"riprende sotto",estimated:"stimati",measured:"misurati",
-    idle:"ferma",off:"spento",priority:"priorità",noLoads:"Nessun carico pausabile",nextNone:"Prossima azione: nessuna",nextPause:"Prossima azione: pausa",nextStop:"Prossima azione: arresto (ultima risorsa)",noRemote:"Smart Control spento",
+    idle:"ferma",off:"spento",priority:"priorità",noLoads:"Nessun carico pausabile",nextNone:"Prossima azione: nessuna",nextPause:"Prossima azione: pausa",nextStop:"Prossima azione: arresto (ultima risorsa)",noRemote:"Smart Control spento",noActive:"Nessun carico in funzione",offCount:"fermi",nextTag:"prossimo in pausa",nextStopTag:"prossimo arresto",order:"Ordine di sacrificio: da sinistra a destra",lastResort:"arrestata solo come ultima risorsa",warnNoPause:"non posso metterla in pausa",ifOver:"se resta sopra soglia",
     unavailable:"Sensore potenza non disponibile"},
   en:{title:"Home",power:"Home power",limit:"Meter limit",threshold:"Threshold",
     ok:"● OK",over:"● OVER THRESHOLD",paused:"⏸ LOADS PAUSED",
     running:"running",scheduledLoad:"scheduled",pausedLoad:"paused (load management)",resumesBelow:"resumes below",estimated:"estimated",measured:"measured",
-    idle:"idle",off:"off",priority:"priority",noLoads:"No pausable loads",nextNone:"Next action: none",nextPause:"Next action: pause",nextStop:"Next action: stop (last resort)",noRemote:"Smart Control off",
+    idle:"idle",off:"off",priority:"priority",noLoads:"No pausable loads",nextNone:"Next action: none",nextPause:"Next action: pause",nextStop:"Next action: stop (last resort)",noRemote:"Smart Control off",noActive:"No load running",offCount:"off",nextTag:"next to pause",nextStopTag:"next to stop",order:"Sacrifice order: left to right",lastResort:"stopped only as a last resort",warnNoPause:"cannot pause it",ifOver:"if it stays over threshold",
     unavailable:"Power sensor unavailable"},
 };
 class ApplianceHomeCard extends HTMLElement {
@@ -1066,7 +1066,8 @@ class ApplianceHomeCard extends HTMLElement {
     this._config=config;
   }
   set hass(hass){ this._hass=hass; this._render(); }
-  getCardSize(){ return 4; }
+  getCardSize(){ return 3; }
+  getGridOptions(){ return {columns:12,rows:"auto",min_columns:6}; }
   static getConfigElement(){ return document.createElement("appliance-home-card-editor"); }
   static getStubConfig(hass){
     const entity=Object.keys(hass.states).find(
@@ -1086,55 +1087,62 @@ class ApplianceHomeCard extends HTMLElement {
     const anyPaused=loads.some((l)=>l.paused_by_load_manager);
     const over=power!=null&&power>thr;
     const pill=anyPaused?t.paused:(over?t.over:t.ok);
-    const pillColor=anyPaused?"#d97706":(over?"#dc2626":"#16a34a");
+    const pillColor=anyPaused||over?"#d97706":"#16a34a";
     const pct=power!=null?Math.min(100,Math.max(0,power/max*100)):0;
     const thrPct=Math.min(100,thr/max*100);
-    const barColor=over?"#dc2626":(pct>thrPct*0.85?"#d97706":"#16a34a");
+    const barColor=over?"#d97706":(pct>thrPct*0.85?"#d97706":"#16a34a");
     const fmt=(w)=>w==null?"—":(w>=1000?(w/1000).toFixed(2)+" kW":Math.round(w)+" W");
+    // Ordine di sacrificio: priorita' alta (numero grande) prima.
     const ordered=[...loads].sort((x,y)=>y.priority-x.priority);
+    const active=ordered.filter((l)=>l.paused_by_load_manager||l.running||l.scheduled);
+    const offCount=loads.length-active.length;
     const next=ordered.find((l)=>l.can_pause&&!l.paused_by_load_manager);
-    const nextTxt=next?((next.has_resume_command?t.nextPause:t.nextStop)+" "+next.name):t.nextNone;
-    const rows=ordered.length?ordered.map((l)=>{
-      const est=l.estimated_draw_w||l.typical_power_w;
-      const drawTxt=est?(l.estimate_source==="sensore"
-        ?` · ${Math.round(est)} W ${t.measured}`
-        :` · ~${Math.round(est)} W ${t.estimated}`):"";
-      const liveTxt=l.current_draw_w!=null?` · ${Math.round(l.current_draw_w)} W`:"";
-      const state=l.paused_by_load_manager
-        ?t.pausedLoad+drawTxt+(l.resume_below_w?` · ${t.resumesBelow} ${fmt(l.resume_below_w)}`:"")
-        :(l.scheduled?t.scheduledLoad
-          :(l.running?(l.remote_ok===false?t.running+" · "+t.noRemote:t.running)+liveTxt
-          :(l.kind==="climate"?t.off:t.idle)));
-      const color=l.paused_by_load_manager?"#d97706":(l.scheduled?"#2563eb":(l.running?"#16a34a":"var(--secondary-text-color)"));
+    const nextTxt=next?((next.has_resume_command?t.nextPause:t.nextStop)+" "+next.name+(over?" "+t.ifOver:"")):t.nextNone;
+    const chips=active.map((l)=>{
+      const paused=l.paused_by_load_manager;
+      const state=paused?t.pausedLoad:(l.scheduled?t.scheduledLoad:t.running);
+      const color=paused?"#fbbf24":(l.scheduled?"#60a5fa":"#4ade80");
       const icon=l.icon||ICONS[l.appliance_type]||(l.kind==="climate"?ICONS.climate:ICONS.generic);
-      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--divider-color)">
-        <span style="display:flex;align-items:center;gap:8px;min-width:0">
-          <ha-icon icon="${esc(icon)}" style="--mdc-icon-size:20px;width:20px;height:20px;flex:0 0 20px;color:${color}"></ha-icon>
-          <span>${esc(l.name)} <span style="color:var(--secondary-text-color);font-size:.85em">(${t.priority} ${esc(l.priority)})</span></span>
-        </span>
-        <span style="color:${color};font-weight:600;text-align:right">${esc(state)}</span></div>`;
-    }).join(""):`<div style="color:var(--secondary-text-color);padding:6px 0">${t.noLoads}</div>`;
-    this.innerHTML=`<ha-card><div style="padding:16px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div style="font-size:1.25em;font-weight:700">${esc(this._config.title||t.title)}</div>
-        <span style="background:${pillColor}22;color:${pillColor};border:1px solid ${pillColor};
-          border-radius:999px;padding:2px 10px;font-size:.8em;font-weight:700">${pill}</span>
+      const isNext=next&&l===next&&active.length>1;
+      const tag=isNext?`<span style="font-size:11px;font-weight:700;color:#fbbf24;border:1px solid #d97706;border-radius:999px;padding:1px 7px;white-space:nowrap">${next.has_resume_command?t.nextTag:t.nextStopTag}</span>`:"";
+      const draw=l.current_draw_w!=null?` · ${Math.round(l.current_draw_w)} W`:"";
+      return `<span style="display:inline-flex;align-items:center;gap:8px;background:var(--secondary-background-color);border:1px solid ${isNext?"#d97706":"var(--divider-color)"};${isNext?"background:rgba(217,119,6,.12);":""}border-radius:999px;padding:7px 13px;font-size:15px;${paused?"opacity:.8":""}">
+        <span style="width:9px;height:9px;border-radius:50%;background:${color};flex:0 0 9px"></span>
+        <ha-icon icon="${esc(icon)}" style="--mdc-icon-size:18px;width:18px;height:18px;color:${color}"></ha-icon>
+        <b>${esc(l.name)}</b><span style="color:${color};font-size:13px;font-weight:600">${esc(state)}${draw}</span>${tag}</span>`;
+    }).join("");
+    const warnings=active.filter((l)=>l.running&&!l.paused_by_load_manager&&l.remote_ok===false)
+      .map((l)=>`<div style="color:#fbbf24;font-size:14px">⚠️ ${esc(l.name)}: ${t.noRemote}, ${t.warnNoPause}</div>`).join("");
+    const dishwasher=active.find((l)=>l.appliance_type==="dishwasher"&&!l.has_resume_command);
+    const orderNote=active.length>1?`<div style="color:var(--secondary-text-color);font-size:12px">${t.order}${dishwasher?" · "+esc(dishwasher.name)+" "+t.lastResort:""}</div>`:"";
+    const right=active.length
+      ?`<div style="display:flex;flex-wrap:wrap;gap:8px">${chips}</div>${warnings}${orderNote}`
+      :`<div style="color:var(--secondary-text-color);font-size:16px">${loads.length?t.noActive:t.noLoads}</div>`;
+    this.innerHTML=`<ha-card style="border-radius:24px"><div style="padding:18px 22px;display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:20px 36px;align-items:center" class="am-home-grid">
+      <style>@media(max-width:820px){.am-home-grid{grid-template-columns:1fr!important}}</style>
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div style="font-size:1.25em;font-weight:700">${esc(this._config.title||t.title)}</div>
+          <span style="background:${pillColor}22;color:${pillColor};border:1px solid ${pillColor};border-radius:999px;padding:2px 10px;font-size:.8em;font-weight:700;white-space:nowrap">${pill}</span>
+        </div>
+        <div style="display:flex;align-items:baseline;gap:8px;margin-top:10px">
+          <span style="font-size:2.5em;font-weight:800;${over?"color:#fbbf24":""}">${power!=null?fmt(power):"—"}</span>
+          <span style="color:var(--secondary-text-color)">${t.power}</span>
+        </div>
+        ${power==null?`<div style="color:#d97706">${t.unavailable}</div>`:""}
+        <div style="position:relative;height:14px;border-radius:7px;background:var(--divider-color);margin:10px 0 5px">
+          <div style="position:absolute;inset:0;width:${pct}%;border-radius:7px;background:${barColor};transition:width .4s"></div>
+          <div title="${t.threshold} ${fmt(thr)}" style="position:absolute;top:-3px;bottom:-3px;left:${thrPct}%;width:3px;background:#dc2626;border-radius:2px"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;color:var(--secondary-text-color);font-size:.85em">
+          <span>${t.threshold} ${fmt(thr)}</span><span>${t.limit} ${fmt(max)}</span>
+        </div>
       </div>
-      <div style="display:flex;align-items:baseline;gap:8px;margin-top:10px">
-        <span style="font-size:2.2em;font-weight:800">${power!=null?fmt(power):"—"}</span>
-        <span style="color:var(--secondary-text-color)">${t.power}</span>
+      <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+        ${right}
+        ${offCount?`<div style="color:var(--secondary-text-color);font-size:14px">+${offCount} ${t.offCount}</div>`:""}
+        <div style="border-top:1px solid var(--divider-color);padding-top:10px;color:${over?"#fbbf24":"var(--secondary-text-color)"};font-size:14px">${esc(nextTxt)}</div>
       </div>
-      ${power==null?`<div style="color:#d97706">${t.unavailable}</div>`:""}
-      <div style="position:relative;height:14px;border-radius:7px;background:var(--divider-color);margin:10px 0 4px">
-        <div style="position:absolute;inset:0;width:${pct}%;border-radius:7px;background:${barColor};transition:width .4s"></div>
-        <div title="${t.threshold} ${fmt(thr)}" style="position:absolute;top:-3px;bottom:-3px;left:${thrPct}%;
-          width:3px;background:#dc2626;border-radius:2px"></div>
-      </div>
-      <div style="display:flex;justify-content:space-between;color:var(--secondary-text-color);font-size:.85em">
-        <span>${t.threshold} ${fmt(thr)}</span><span>${t.limit} ${fmt(max)}</span>
-      </div>
-      <div style="margin-top:8px">${rows}</div>
-      <div style="margin-top:10px;color:var(--secondary-text-color);font-size:.9em">${esc(nextTxt)}</div>
     </div></ha-card>`;
   }
 }

@@ -466,7 +466,7 @@ class ApplianceMonitorOptionsFlow(config_entries.OptionsFlow):
                 else APPLIANCE_OPTIONAL_KEYS
             )
             return self.async_create_entry(
-                title="", data=build_options(user_input, optional_keys)
+                title="", data=build_options(user_input, optional_keys, merged)
             )
         defaults = {**self._entry.data, **self._entry.options}
         kind = defaults.get(CONF_ENTRY_KIND)

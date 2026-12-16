@@ -66,6 +66,17 @@ def test_set_values_pass_through():
     assert saved["load_priority"] == 50
 
 
+def test_partial_save_preserves_threshold():
+    # Salvataggio parziale opzioni Casa (solo slot clima via REST):
+    # threshold_pct esistente non deve sparire dalle opzioni.
+    existing = {"name": "Casa", "threshold_pct": 90.0,
+                "max_power_w": 3000, "home_power_entity": "sensor.p"}
+    saved = build_options({"name": "Casa"}, ("home_power_entity",), existing)
+    assert saved["threshold_pct"] == 90.0
+    assert saved["max_power_w"] == 3000
+    assert saved["home_power_entity"] is None  # opzionale svuotato
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):
