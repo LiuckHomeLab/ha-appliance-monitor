@@ -1067,7 +1067,7 @@ class ApplianceHomeCard extends HTMLElement {
   }
   set hass(hass){ this._hass=hass; this._render(); }
   getCardSize(){ return 3; }
-  getGridOptions(){ return {columns:12,rows:"auto",min_columns:6}; }
+  getGridOptions(){ return {columns:"full",rows:"auto",min_columns:6}; }
   static getConfigElement(){ return document.createElement("appliance-home-card-editor"); }
   static getStubConfig(hass){
     const entity=Object.keys(hass.states).find(
@@ -1106,7 +1106,7 @@ class ApplianceHomeCard extends HTMLElement {
       const isNext=next&&l===next&&active.length>1;
       const tag=isNext?`<span style="font-size:11px;font-weight:700;color:#fbbf24;border:1px solid #d97706;border-radius:999px;padding:1px 7px;white-space:nowrap">${next.has_resume_command?t.nextTag:t.nextStopTag}</span>`:"";
       const draw=l.current_draw_w!=null?` · ${Math.round(l.current_draw_w)} W`:"";
-      return `<span style="display:inline-flex;align-items:center;gap:8px;background:var(--secondary-background-color);border:1px solid ${isNext?"#d97706":"var(--divider-color)"};${isNext?"background:rgba(217,119,6,.12);":""}border-radius:999px;padding:7px 13px;font-size:15px;${paused?"opacity:.8":""}">
+      return `<span style="display:inline-flex;align-items:center;gap:8px;max-width:100%;box-sizing:border-box;flex-wrap:wrap;background:var(--secondary-background-color);border:1px solid ${isNext?"#d97706":"var(--divider-color)"};${isNext?"background:rgba(217,119,6,.12);":""}border-radius:999px;padding:7px 13px;font-size:15px;${paused?"opacity:.8":""}">
         <span style="width:9px;height:9px;border-radius:50%;background:${color};flex:0 0 9px"></span>
         <ha-icon icon="${esc(icon)}" style="--mdc-icon-size:18px;width:18px;height:18px;color:${color}"></ha-icon>
         <b>${esc(l.name)}</b><span style="color:${color};font-size:13px;font-weight:600">${esc(state)}${draw}</span>${tag}</span>`;
@@ -1118,7 +1118,7 @@ class ApplianceHomeCard extends HTMLElement {
     const right=active.length
       ?`<div style="display:flex;flex-wrap:wrap;gap:8px">${chips}</div>${warnings}${orderNote}`
       :`<div style="color:var(--secondary-text-color);font-size:16px">${loads.length?t.noActive:t.noLoads}</div>`;
-    this.innerHTML=`<ha-card style="border-radius:24px"><div style="padding:18px 22px;display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:20px 36px;align-items:center" class="am-home-grid">
+    this.innerHTML=`<ha-card style="border-radius:24px;overflow:hidden"><div style="padding:18px 22px;display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:20px 36px;align-items:center" class="am-home-grid">
       <style>@media(max-width:820px){.am-home-grid{grid-template-columns:1fr!important}}</style>
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
