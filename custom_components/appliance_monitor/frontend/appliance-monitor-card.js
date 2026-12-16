@@ -365,7 +365,11 @@ class ApplianceMonitorCard extends HTMLElement {
     const temp=tempSt?Number(tempSt.state):NaN;
     const tempAlarm=cold&&!isNaN(temp)&&attrs.temp_alarm_c!=null&&temp>Number(attrs.temp_alarm_c);
     const doorOpen=cold&&attrs.door_entity&&this._hass.states[attrs.door_entity]?.state==="on";
-    const pill=tempAlarm?(lang==="it"?"⚠️ ALLARME":"⚠️ ALARM"):doorOpen?(lang==="it"?"⚠️ PORTA APERTA":"⚠️ DOOR OPEN"):paused?t.pillPaused:scheduled?t.pillScheduled:running?t.pillRun:state==="finished"?t.pillFin:t.pillOff;
+    const noCycle=cold||type==="oven"||type==="microwave";
+    const powerSt0=attrs.power_entity?this._hass.states[attrs.power_entity]:null;
+    const powerVal=powerSt0&&!["unavailable","unknown",""].includes(powerSt0.state)?Number(powerSt0.state):NaN;
+    const waitingSensor=noCycle&&isNaN(powerVal)&&isNaN(temp);
+    const pill=waitingSensor?(lang==="it"?"○ IN ATTESA SENSORE":"○ WAITING FOR SENSOR"):tempAlarm?(lang==="it"?"⚠️ ALLARME":"⚠️ ALARM"):doorOpen?(lang==="it"?"⚠️ PORTA APERTA":"⚠️ DOOR OPEN"):paused?t.pillPaused:scheduled?t.pillScheduled:running?(!cold&&noCycle?(lang==="it"?"● ACCESO":"● ON"):t.pillRun):state==="finished"&&!noCycle?t.pillFin:t.pillOff;
     const finishId=this._config.finish_entity||attrs.finish_entity;
     const finish=finishId&&this._hass.states[finishId]
       ?this._fmtFinish(this._hass.states[finishId].state):null;
@@ -381,8 +385,9 @@ class ApplianceMonitorCard extends HTMLElement {
     const hasProgress=!isNaN(raw);
     const pct=state==="finished"?100:active&&hasProgress
       ?Math.min(100,Math.max(0,raw)):0;
-    const pctText=cold&&!isNaN(temp)?`${formatNumber(temp,lang)}°`:scheduled?"◷":active&&!hasProgress?"—":`${Math.round(pct)}%`;
-    const CIRC=2*Math.PI*48, offset=CIRC*(1-pct/100);
+    const pctText=noCycle?(cold&&!isNaN(temp)?`${formatNumber(temp,lang)}°`:!isNaN(powerVal)?`${formatNumber(powerVal,lang)} W`:"—"):scheduled?"◷":active&&!hasProgress?"—":`${Math.round(pct)}%`;
+    const bigLabel=noCycle?(waitingSensor?(lang==="it"?"IN ATTESA SENSORE":"WAITING FOR SENSOR"):cold&&!isNaN(temp)?(lang==="it"?"TEMPERATURA":"TEMPERATURE"):(lang==="it"?"POTENZA":"POWER")):null;
+    const CIRC=2*Math.PI*48, offset=noCycle?0:CIRC*(1-pct/100);
     const imageUrl=this._config.image_url||attrs.image_url;
     const machine=imageUrl
       ?`<img class="am-machine-img" src="${esc(imageUrl)}" alt=""
@@ -391,16 +396,25 @@ class ApplianceMonitorCard extends HTMLElement {
       :illustration(type,running,this._uid);
     const dur=attrs.last_cycle_duration_s;
     const powerSt=attrs.power_entity?this._hass.states[attrs.power_entity]:null;
+    const elapsedMin=attrs.cycle_started_at?Math.max(0,Math.round((Date.now()-Date.parse(attrs.cycle_started_at))/60000)):null;
+    const avgPower=active&&energy!=null&&!isNaN(energy)&&elapsedMin>0?Math.round(Number(energy)*60000/elapsedMin):null;
     const metrics=[
+      waitingSensor?this._metric(lang==="it"?"Sensore":"Sensor",lang==="it"?"In attesa presa smart":"Waiting for smart plug"):"",
       cold&&!isNaN(temp)?this._metric(lang==="it"?"Temperatura":"Temperature",`${formatNumber(temp,lang)} °C`):"",
+      noCycle&&!isNaN(powerVal)?this._metric(lang==="it"?"Potenza":"Power",formatStateValue(powerSt.state,powerSt.attributes.unit_of_measurement,lang)):"",
+      cold&&active&&energy!=null&&!isNaN(energy)?this._metric(lang==="it"?"Energia":"Energy",`${Number(energy).toFixed(2)} kWh`):"",
+      cold&&!waitingSensor?this._metric(lang==="it"?"Compressore":"Compressor",running?(lang==="it"?"In funzione":"Running"):(lang==="it"?"Fermo":"Idle")):"",
       cold&&attrs.door_entity?this._metric(lang==="it"?"Porta":"Door",doorOpen?(lang==="it"?"Aperta":"Open"):(lang==="it"?"Chiusa":"Closed")):"",
-      cold&&powerSt&&!isNaN(Number(powerSt.state))?this._metric(lang==="it"?"Consumo":"Power",formatStateValue(powerSt.state,powerSt.attributes.unit_of_measurement,lang)):"",
-      cold&&attrs.temp_alarm_c!=null?this._metric(lang==="it"?"Soglia allarme":"Alarm threshold",`${formatNumber(attrs.temp_alarm_c,lang)} °C`):"",
-      (active||scheduled)&&finish?this._metric(t.finish,finish):"",
-      active&&energy!=null&&!isNaN(energy)?this._metric(t.energy,`${Number(energy).toFixed(2)} kWh`):"",
-      !active&&attrs.last_cycle_energy_kwh!=null?this._metric(t.lastEnergy,`${Number(attrs.last_cycle_energy_kwh).toFixed(2)} kWh`):"",
-      dur!=null?this._metric(t.lastDuration,`${Math.round(dur/60)} min`):"",
-      attrs.total_cycles!=null?this._metric(t.cycles,attrs.total_cycles):"",
+      cold&&attrs.temp_alarm_c!=null&&!isNaN(temp)?this._metric(lang==="it"?"Soglia allarme":"Alarm threshold",`${formatNumber(attrs.temp_alarm_c,lang)} °C`):"",
+      !cold&&noCycle&&active&&elapsedMin!=null?this._metric(lang==="it"?"Tempo trascorso":"Elapsed",`${elapsedMin} min`):"",
+      !cold&&noCycle&&active&&energy!=null&&!isNaN(energy)?this._metric(lang==="it"?"Energia":"Energy",`${Number(energy).toFixed(2)} kWh`):"",
+      !cold&&noCycle&&avgPower!=null?this._metric(lang==="it"?"Potenza media":"Average power",`${avgPower} W`):"",
+      !cold&&noCycle&&!waitingSensor?this._metric(lang==="it"?"Stato":"State",running?(lang==="it"?"Acceso":"On"):(lang==="it"?"Spento":"Off")):"",
+      !noCycle&&(active||scheduled)&&finish?this._metric(t.finish,finish):"",
+      !noCycle&&active&&energy!=null&&!isNaN(energy)?this._metric(t.energy,`${Number(energy).toFixed(2)} kWh`):"",
+      !noCycle&&!active&&attrs.last_cycle_energy_kwh!=null?this._metric(t.lastEnergy,`${Number(attrs.last_cycle_energy_kwh).toFixed(2)} kWh`):"",
+      !noCycle&&dur!=null?this._metric(t.lastDuration,`${Math.round(dur/60)} min`):"",
+      !noCycle&&attrs.total_cycles!=null?this._metric(t.cycles,attrs.total_cycles):"",
       ...(Array.isArray(attrs.info_entities)?attrs.info_entities:[])
         .filter(id=>id&&!["binary_sensor","switch"].includes(id.split(".")[0]))
         .map(id=>this._infoMetric(id,attrs,active||scheduled)),
@@ -408,7 +422,7 @@ class ApplianceMonitorCard extends HTMLElement {
     const remoteId=attrs.remote_control_entity;
     const remoteOff=!!remoteId&&this._hass.states[remoteId]?.state!=="on";
     if(remoteOff) this._confirmStop=false;
-    const hasCommands=!cold&&!remoteOff&&!!(attrs.start_entity||attrs.pause_entity||attrs.stop_entity);
+    const hasCommands=!noCycle&&!remoteOff&&!!(attrs.start_entity||attrs.pause_entity||attrs.stop_entity);
     const allControls=Array.isArray(attrs.control_entities)
       ?attrs.control_entities.filter(Boolean):[];
     // In funzione: programmazione nascosta (non serve a ciclo avviato).
@@ -421,6 +435,9 @@ class ApplianceMonitorCard extends HTMLElement {
     const alarmIds=new Set([
       ...(attrs.product_entities||[]),...(attrs.maintenance_entities||[])]);
     const chips=[
+      waitingSensor?`<span class="am-chip">${lang==="it"?"○ In attesa sensore":"○ Waiting for sensor"}</span>`:"",
+      cold&&!isNaN(temp)?`<span class="am-chip ${tempAlarm?"bad":"good"}">${tempAlarm?"⚠️":"✓"} ${lang==="it"?(tempAlarm?"Temperatura alta":"Temperatura ok"):(tempAlarm?"Temperature high":"Temperature ok")}</span>`:"",
+      cold&&attrs.door_entity?`<span class="am-chip ${doorOpen?"warn":"good"}">${doorOpen?"⚠️":"✓"} ${lang==="it"?(doorOpen?"Porta aperta":"Porta chiusa"):(doorOpen?"Door open":"Door closed")}</span>`:"",
       remoteId?`<span class="am-chip ${remoteOff?"warn":"good"}">${remoteOff?t.remoteOff:t.remoteOn}</span>`:"",
       state==="finished"?`<span class="am-chip good">✓ ${t.finished}</span>`:"",
       ...(Array.isArray(attrs.info_entities)?attrs.info_entities:[])
@@ -513,13 +530,13 @@ class ApplianceMonitorCard extends HTMLElement {
     </style>
     <section class="am-hero">
       <div class="am-top"><div><div class="am-title">${esc(title)}</div>
-        <div class="am-status">${esc(scheduled?t.scheduled+(finish?` · ${t.finish} ${finish}`:""):paused?t.paused:(t[state]||state))}</div></div>
+        <div class="am-status">${esc(waitingSensor?(lang==="it"?"In attesa sensore":"Waiting for sensor"):noCycle?(tempAlarm?(lang==="it"?"Temperatura alta": "Temperature high"):doorOpen?(lang==="it"?"Porta aperta":"Door open"):cold?(running?(lang==="it"?"Compressore in funzione":"Compressor running"):(lang==="it"?"Temperatura regolare":"Temperature OK")):(running?(lang==="it"?"Acceso":"On"):(lang==="it"?"Spento":"Off"))):scheduled?t.scheduled+(finish?` · ${t.finish} ${finish}`:""):paused?t.paused:(t[state]||state))}</div></div>
         <div class="am-pill${tempAlarm||doorOpen||paused?" warn":scheduled?" sched":""}">${pill}</div></div>
       <div class="am-main">
         <div class="am-machine">${machine}</div>
         <div class="am-ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="48"/>
           <circle class="value" cx="56" cy="56" r="48"/></svg>
-          <div class="am-pct">${pctText}<small>${scheduled?t.pillScheduled.replace("◷ ",""):t.completed}</small></div></div>
+          <div class="am-pct">${pctText}<small>${bigLabel||(scheduled?t.pillScheduled.replace("◷ ",""):t.completed)}</small></div></div>
       </div>
       ${metrics?`<div class="am-details">${metrics}</div>`:""}
     </section>
