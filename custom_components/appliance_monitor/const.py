@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.4.27"
+VERSION = "0.4.28"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -13,6 +13,8 @@ CONF_FINISH_ENTITY = "finish_entity"
 CONF_PROGRESS_ENTITY = "progress_entity"
 CONF_IMAGE_URL = "image_url"
 CONF_DOOR_ENTITY = "door_entity"
+CONF_TEMPERATURE_ENTITY = "temperature_entity"
+CONF_TEMP_ALARM_C = "temp_alarm_c"
 CONF_RUNNING_VALUES = "running_values"
 CONF_POWER_START = "power_start_w"
 CONF_POWER_END = "power_end_w"
@@ -62,6 +64,7 @@ APPLIANCE_TYPES = [
     "dishwasher",
     "oven",
     "fridge",
+    "freezer",
     "microwave",
     "generic",
 ]
@@ -72,6 +75,7 @@ TYPE_ICONS = {
     "dishwasher": "mdi:dishwasher",
     "oven": "mdi:stove",
     "fridge": "mdi:fridge",
+    "freezer": "mdi:freezer",
     "microwave": "mdi:microwave",
     "generic": "mdi:power-plug",
     "climate": "mdi:snowflake",

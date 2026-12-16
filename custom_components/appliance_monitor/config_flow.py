@@ -14,6 +14,8 @@ from .const import (
     APPLIANCE_TYPES,
     CONF_CONTROL_ENTITIES,
     CONF_DOOR_ENTITY,
+    CONF_TEMPERATURE_ENTITY,
+    CONF_TEMP_ALARM_C,
     CONF_ENERGY_ENTITY,
     CONF_FINISH_DELAY,
     CONF_FINISH_ENTITY,
@@ -86,6 +88,7 @@ APPLIANCE_OPTIONAL_KEYS = (
     CONF_PROGRESS_ENTITY,
     CONF_IMAGE_URL,
     CONF_DOOR_ENTITY,
+    CONF_TEMPERATURE_ENTITY,
     CONF_POWER_ENTITY,
     CONF_RUNNING_VALUES,
     CONF_START_ENTITY,
@@ -177,6 +180,11 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
             _optional(CONF_PROGRESS_ENTITY, defaults): _entity("sensor"),
             _optional(CONF_IMAGE_URL, defaults): selector.TextSelector(),
             _optional(CONF_DOOR_ENTITY, defaults): _entity("binary_sensor"),
+            _optional(CONF_TEMPERATURE_ENTITY, defaults): _entity("sensor"),
+            vol.Required(
+                CONF_TEMP_ALARM_C,
+                default=defaults.get(CONF_TEMP_ALARM_C, -12.0),
+            ): _number(-30, 30, "°C"),
             _optional(CONF_POWER_ENTITY, defaults): _entity("sensor"),
             _optional(CONF_RUNNING_VALUES, defaults): selector.TextSelector(),
             # Comandi (opzionali): button o switch. La lista libera di

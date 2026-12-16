@@ -575,6 +575,11 @@ def build_display_config(cfg: dict) -> dict:
     image = (cfg.get("image_url") or "").strip()
     if image:
         display["image_url"] = image
+    for key in ("temperature_entity", "door_entity", "power_entity"):
+        if cfg.get(key):
+            display[key] = cfg[key]
+    if cfg.get("temp_alarm_c") is not None:
+        display["temp_alarm_c"] = cfg["temp_alarm_c"]
     display["info_entities"] = _entity_list(cfg.get("info_entities"))
     display["product_entities"] = _entity_list(cfg.get("product_entities"))
     display["maintenance_entities"] = _entity_list(

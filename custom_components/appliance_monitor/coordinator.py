@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_CONTROL_ENTITIES,
     CONF_DOOR_ENTITY,
+    CONF_TEMPERATURE_ENTITY,
     CONF_ENERGY_ENTITY,
     CONF_FINISH_DELAY,
     CONF_FINISH_ENTITY,
@@ -259,6 +260,7 @@ class ApplianceCoordinator:
                 CONF_POWER_ENTITY,
                 CONF_ENERGY_ENTITY,
                 CONF_DOOR_ENTITY,
+                CONF_TEMPERATURE_ENTITY,
                 CONF_FINISH_ENTITY,
                 CONF_PROGRESS_ENTITY,
                 CONF_REMOTE_CONTROL_ENTITY,

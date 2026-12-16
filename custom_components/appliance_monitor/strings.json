@@ -14,6 +14,8 @@
           "progress_entity": "Progress percentage sensor 0-100 (optional, ring in the card)",
           "image_url": "Appliance image override (optional, e.g. /local/washer.png or URL; empty = built-in illustration)",
           "door_entity": "Door sensor (optional, auto reset)",
+          "temperature_entity": "Fridge/freezer temperature sensor (optional)",
+          "temp_alarm_c": "Temperature alarm threshold (°C)",
           "power_entity": "Instant power sensor W/kW (optional, cycle detection + load management)",
           "running_values": "'Running' state values (comma separated, empty = defaults)",
           "start_entity": "Start command entity (button/switch, optional)",
@@ -96,6 +98,8 @@
           "progress_entity": "Progress percentage sensor 0-100 (optional, ring in the card)",
           "image_url": "Appliance image override (optional, e.g. /local/washer.png or URL; empty = built-in illustration)",
           "door_entity": "Door sensor (optional, auto reset)",
+          "temperature_entity": "Fridge/freezer temperature sensor (optional)",
+          "temp_alarm_c": "Temperature alarm threshold (°C)",
           "power_entity": "Instant power sensor W/kW (optional)",
           "running_values": "'Running' state values (comma separated, empty = defaults)",
           "start_entity": "Start command entity (button/switch, optional)",
@@ -138,6 +142,7 @@
         "dishwasher": "Dishwasher",
         "oven": "Oven",
         "fridge": "Fridge",
+        "freezer": "Freezer",
         "microwave": "Microwave",
         "generic": "Generic"
       }

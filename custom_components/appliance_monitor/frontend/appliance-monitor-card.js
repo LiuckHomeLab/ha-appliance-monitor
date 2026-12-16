@@ -5,7 +5,7 @@
  * cycle_energy_entity/progress_entity/image_url opzionali.
  * Comandi/programmazione/progress/image dagli attributi del sensore. */
 const ICONS = { washer:"mdi:washing-machine", dryer:"mdi:tumble-dryer",
-  dishwasher:"mdi:dishwasher", oven:"mdi:stove", fridge:"mdi:fridge",
+  dishwasher:"mdi:dishwasher", oven:"mdi:stove", fridge:"mdi:fridge", freezer:"mdi:freezer",
   microwave:"mdi:microwave", generic:"mdi:power-plug", climate:"mdi:snowflake" };
 const TEXT = {
   it:{off:"In attesa",running:"In funzione",paused:"In pausa",scheduled:"Partenza ritardata",finished:"Finito, da svuotare",
@@ -181,8 +181,8 @@ function illustration(type, running, uid){
       <rect x="52" y="96" width="96" height="5" rx="2.5" fill="#f97316" opacity=".85"/>`:""}
       <path d="M46 192h108" stroke="#aab6c4" stroke-width="2"/></svg>`;
   }
-  if(type==="fridge"){
-    return `<svg viewBox="0 0 200 220" role="img" aria-label="Frigorifero">${cab}
+  if(type==="fridge"||type==="freezer"){
+    return `<svg viewBox="0 0 200 220" role="img" aria-label="${type==="freezer"?"Congelatore":"Frigorifero"}">${cab}
       <rect x="48" y="8" width="104" height="202" rx="14" fill="url(#cab${uid})" stroke="#94a3b8" stroke-width="2"/>
       <path d="M100 10v198M50 84h100" stroke="#a8b4c2" stroke-width="2"/>
       <rect x="86" y="34" width="6" height="34" rx="3" fill="#94a3b8"/>
@@ -190,7 +190,7 @@ function illustration(type, running, uid){
       <rect x="86" y="96" width="6" height="44" rx="3" fill="#94a3b8"/>
       <rect x="108" y="96" width="6" height="44" rx="3" fill="#94a3b8"/>
       <rect x="60" y="22" width="26" height="16" rx="3" fill="#334155"/>
-      <text x="73" y="34" text-anchor="middle" font-size="9" fill="#7dd3fc">4°</text>
+      <text x="73" y="34" text-anchor="middle" font-size="9" fill="#7dd3fc">${type==="freezer"?"-18°":"4°"}</text>
       <g class="${running?"am-sparkle":""}" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round">
       <path d="M128 150v28M116 157l24 14M140 157l-24 14"/></g>
       <g fill="#bae6fd" opacity=".8"><rect x="58" y="150" width="16" height="24" rx="3"/><rect x="60" y="144" width="12" height="7" rx="2"/></g>
@@ -360,7 +360,12 @@ class ApplianceMonitorCard extends HTMLElement {
     const active=running||paused;
     const type=ICONS[attrs.appliance_type]?attrs.appliance_type:"generic";
     const title=this._config.title||attrs.appliance_name||attrs.friendly_name||this._config.entity;
-    const pill=paused?t.pillPaused:scheduled?t.pillScheduled:running?t.pillRun:state==="finished"?t.pillFin:t.pillOff;
+    const cold=type==="fridge"||type==="freezer";
+    const tempSt=attrs.temperature_entity?this._hass.states[attrs.temperature_entity]:null;
+    const temp=tempSt?Number(tempSt.state):NaN;
+    const tempAlarm=cold&&!isNaN(temp)&&attrs.temp_alarm_c!=null&&temp>Number(attrs.temp_alarm_c);
+    const doorOpen=cold&&attrs.door_entity&&this._hass.states[attrs.door_entity]?.state==="on";
+    const pill=tempAlarm?(lang==="it"?"⚠️ ALLARME":"⚠️ ALARM"):doorOpen?(lang==="it"?"⚠️ PORTA APERTA":"⚠️ DOOR OPEN"):paused?t.pillPaused:scheduled?t.pillScheduled:running?t.pillRun:state==="finished"?t.pillFin:t.pillOff;
     const finishId=this._config.finish_entity||attrs.finish_entity;
     const finish=finishId&&this._hass.states[finishId]
       ?this._fmtFinish(this._hass.states[finishId].state):null;
@@ -376,7 +381,7 @@ class ApplianceMonitorCard extends HTMLElement {
     const hasProgress=!isNaN(raw);
     const pct=state==="finished"?100:active&&hasProgress
       ?Math.min(100,Math.max(0,raw)):0;
-    const pctText=scheduled?"◷":active&&!hasProgress?"—":`${Math.round(pct)}%`;
+    const pctText=cold&&!isNaN(temp)?`${formatNumber(temp,lang)}°`:scheduled?"◷":active&&!hasProgress?"—":`${Math.round(pct)}%`;
     const CIRC=2*Math.PI*48, offset=CIRC*(1-pct/100);
     const imageUrl=this._config.image_url||attrs.image_url;
     const machine=imageUrl
@@ -385,7 +390,12 @@ class ApplianceMonitorCard extends HTMLElement {
         <div style="display:none">${illustration(type,running,this._uid)}</div>`
       :illustration(type,running,this._uid);
     const dur=attrs.last_cycle_duration_s;
+    const powerSt=attrs.power_entity?this._hass.states[attrs.power_entity]:null;
     const metrics=[
+      cold&&!isNaN(temp)?this._metric(lang==="it"?"Temperatura":"Temperature",`${formatNumber(temp,lang)} °C`):"",
+      cold&&attrs.door_entity?this._metric(lang==="it"?"Porta":"Door",doorOpen?(lang==="it"?"Aperta":"Open"):(lang==="it"?"Chiusa":"Closed")):"",
+      cold&&powerSt&&!isNaN(Number(powerSt.state))?this._metric(lang==="it"?"Consumo":"Power",formatStateValue(powerSt.state,powerSt.attributes.unit_of_measurement,lang)):"",
+      cold&&attrs.temp_alarm_c!=null?this._metric(lang==="it"?"Soglia allarme":"Alarm threshold",`${formatNumber(attrs.temp_alarm_c,lang)} °C`):"",
       (active||scheduled)&&finish?this._metric(t.finish,finish):"",
       active&&energy!=null&&!isNaN(energy)?this._metric(t.energy,`${Number(energy).toFixed(2)} kWh`):"",
       !active&&attrs.last_cycle_energy_kwh!=null?this._metric(t.lastEnergy,`${Number(attrs.last_cycle_energy_kwh).toFixed(2)} kWh`):"",
@@ -398,7 +408,7 @@ class ApplianceMonitorCard extends HTMLElement {
     const remoteId=attrs.remote_control_entity;
     const remoteOff=!!remoteId&&this._hass.states[remoteId]?.state!=="on";
     if(remoteOff) this._confirmStop=false;
-    const hasCommands=!remoteOff&&!!(attrs.start_entity||attrs.pause_entity||attrs.stop_entity);
+    const hasCommands=!cold&&!remoteOff&&!!(attrs.start_entity||attrs.pause_entity||attrs.stop_entity);
     const allControls=Array.isArray(attrs.control_entities)
       ?attrs.control_entities.filter(Boolean):[];
     // In funzione: programmazione nascosta (non serve a ciclo avviato).
@@ -504,7 +514,7 @@ class ApplianceMonitorCard extends HTMLElement {
     <section class="am-hero">
       <div class="am-top"><div><div class="am-title">${esc(title)}</div>
         <div class="am-status">${esc(scheduled?t.scheduled+(finish?` · ${t.finish} ${finish}`:""):paused?t.paused:(t[state]||state))}</div></div>
-        <div class="am-pill${paused?" warn":scheduled?" sched":""}">${pill}</div></div>
+        <div class="am-pill${tempAlarm||doorOpen||paused?" warn":scheduled?" sched":""}">${pill}</div></div>
       <div class="am-main">
         <div class="am-machine">${machine}</div>
         <div class="am-ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="48"/>
@@ -850,7 +860,12 @@ class ApplianceClimateCard extends HTMLElement {
     // Niente riquadri di default che duplicano controlli: modalità e
     // target sono già in stato/pill/stepper, ventola e oscillazione
     // nei select (riquadro solo se il select non esiste).
+    const powerSt=attrs.power_entity?this._hass.states[attrs.power_entity]:null;
     const metrics=[
+      cold&&!isNaN(temp)?this._metric(lang==="it"?"Temperatura":"Temperature",`${formatNumber(temp,lang)} °C`):"",
+      cold&&attrs.door_entity?this._metric(lang==="it"?"Porta":"Door",doorOpen?(lang==="it"?"Aperta":"Open"):(lang==="it"?"Chiusa":"Closed")):"",
+      cold&&powerSt&&!isNaN(Number(powerSt.state))?this._metric(lang==="it"?"Consumo":"Power",formatStateValue(powerSt.state,powerSt.attributes.unit_of_measurement,lang)):"",
+      cold&&attrs.temp_alarm_c!=null?this._metric(lang==="it"?"Soglia allarme":"Alarm threshold",`${formatNumber(attrs.temp_alarm_c,lang)} °C`):"",
       attrs.fan_mode!=null&&!((attrs.fan_modes||[]).length>1)
         ?this._metric(t.fan,t.fanModes[attrs.fan_mode]||attrs.fan_mode):"",
       attrs.swing_mode!=null&&!((attrs.swing_modes||[]).length>1)
