@@ -450,3 +450,12 @@ def test_climate_paused_remap_legacy_key():
     assert m._resumed_at == {"entry123": 1}
     # Idempotente / nessun conflitto se nuova chiave gia' presente.
     assert m.remap_paused({old: "entry123"}) is False
+
+
+def test_scheduled_appliance_not_load_candidate():
+    # Partenza ritardata: armata ma non in funzione, mai pausata.
+    washer = cand("w", "Lavatrice", 10, running=False, scheduled=True)
+    dryer = cand("d", "Asciugatrice", 50)
+    assert washer.can_pause is False
+    assert load.pick_pause([washer], set()) is None
+    assert load.pick_pause([washer, dryer], set()).entry_id == "d"

@@ -19,9 +19,20 @@ from dataclasses import dataclass, field
 STATE_OFF = "off"
 STATE_RUNNING = "running"
 STATE_PAUSED = "paused"
+STATE_SCHEDULED = "scheduled"
 STATE_FINISHED = "finished"
 
 PAUSED_VALUES = ["pause", "paused", "pausa", "in pausa", "sospeso", "sospesa"]
+
+# Partenza ritardata: Samsung usa "delaywash" nell'avanzamento,
+# Home Connect "delayedstart", altri "scheduled"/"attesa".
+SCHEDULED_VALUES = [
+    "delaywash", "delay wash", "delaydry", "delay dry",
+    "delaydrying", "delayed start", "delayedstart", "delayed",
+    "delay start", "delay", "scheduled", "schedule",
+    "partenza ritardata", "avvio ritardato", "programmata",
+    "programmato", "in attesa", "attesa",
+]
 
 EVENT_STARTED = "started"
 EVENT_FINISHED = "finished"
@@ -74,6 +85,79 @@ def is_paused_state(state: str | None, paused_values: list[str] | None = None) -
         if token and _re_paused.search(rf"\b{_re_paused.escape(token)}\b", normalized):
             return True
     return False
+
+
+def is_scheduled_state(state: str | None) -> bool:
+    """True se avanzamento/stato indica partenza ritardata.
+
+    Confronto su forma normalizzata (separatori -> spazi) e compatta
+    (delaywash/delayedstart senza separatore). "delay" da solo vale
+    solo come parola intera, per non scattare su valori composti
+    estranei; i composti noti sono elencati esplicitamente.
+    """
+    if state is None:
+        return False
+    value = state.strip().lower()
+    if value in _UNAVAILABLE:
+        return False
+    normalized = _re_paused.sub(r"[_\-]+", " ", value)
+    compact = normalized.replace(" ", "")
+    for token in SCHEDULED_VALUES:
+        token = token.strip().lower()
+        if " " in token:
+            if _re_paused.search(rf"\b{_re_paused.escape(token)}\b", normalized):
+                return True
+            if token.replace(" ", "") == compact:
+                return True
+        elif token in ("delaywash", "delaydry", "delaydrying", "delayedstart"):
+            if token in compact:
+                return True
+        elif _re_paused.search(rf"\b{_re_paused.escape(token)}\b", normalized):
+            return True
+    return False
+
+
+_SCHEDULED_SUFFIXES = (
+    "_avanzamento_2", "_avanzamento", "_fase_programma",
+    "_stato_funzionamento_2", "_stato_funzionamento",
+    "_stato_macchina", "_operation_state", "_progress", "_phase",
+)
+_STRIP_SUFFIXES = (
+    "_avanzamento_percentuale", "_avanzamento_programma",
+    "_stato_funzionamento_2", "_stato_funzionamento",
+    "_stato_macchina", "_avanzamento_2", "_avanzamento",
+    "_fase_programma", "_operation_state", "_progress",
+    "_phase", "_stato", "_state",
+)
+
+
+def scheduled_candidate_entity_ids(*entity_ids: str | None) -> list[str]:
+    """Entita' da controllare per la partenza ritardata.
+
+    La progress_entity configurata e' spesso la percentuale
+    (sensor.lavatrice_avanzamento_percentuale), mentre il valore
+    testuale "delaywash" sta nell'entita' sorella
+    sensor.lavatrice_avanzamento_2. Deriva i candidati dal prefisso
+    comune di state/progress entity: avanzamento testuale, fase
+    programma, stato funzionamento (Home Connect: delayedstart).
+    """
+    result: list[str] = []
+    for entity_id in entity_ids:
+        if not entity_id or "." not in entity_id:
+            continue
+        if entity_id not in result:
+            result.append(entity_id)
+        domain, _, object_id = entity_id.partition(".")
+        prefix = object_id
+        for suffix in _STRIP_SUFFIXES:
+            if prefix.endswith(suffix) and len(prefix) > len(suffix):
+                prefix = prefix[: -len(suffix)]
+                break
+        for suffix in _SCHEDULED_SUFFIXES:
+            candidate = f"{domain}.{prefix}{suffix}"
+            if candidate not in result:
+                result.append(candidate)
+    return result
 
 
 def signal_from_power(
@@ -143,7 +227,7 @@ class CycleTracker:
         tracker = cls(**kwargs)
         if data:
             state = data.get("state", STATE_OFF)
-            tracker.state = state if state in (STATE_OFF, STATE_RUNNING, STATE_PAUSED, STATE_FINISHED) else STATE_OFF
+            tracker.state = state if state in (STATE_OFF, STATE_RUNNING, STATE_PAUSED, STATE_SCHEDULED, STATE_FINISHED) else STATE_OFF
             tracker.cycle_started_at = data.get("cycle_started_at")
             tracker.energy_at_start = data.get("energy_at_start")
             tracker.last_cycle_duration_s = data.get("last_cycle_duration_s")
@@ -166,6 +250,7 @@ class CycleTracker:
         now: float,
         energy_kwh: float | None = None,
         paused: bool = False,
+        scheduled: bool = False,
     ) -> list[str]:
         """Aggiorna con un nuovo segnale; ritorna gli eventi generati.
 
@@ -174,10 +259,32 @@ class CycleTracker:
         genera eventi started/finished (niente notifiche), conserva
         cycle_started_at ed energia iniziale. La pausa da sola tiene
         il ciclo attivo anche se il segnale "in funzione" cade.
+
+        ``scheduled`` (partenza ritardata, es. avanzamento
+        "delaywash"): ciclo armato ma non partito. Nessun evento
+        started, tempi ed energia del ciclo partono solo alla
+        transizione scheduled -> running. Annullare la partenza
+        ritardata (segnale False senza scheduled) torna a off senza
+        eventi ne' conteggio. Se scheduled compare mentre lo stato
+        era running (es. primo avvio dopo aggiornamento, ciclo mai
+        partito davvero), il falso avvio viene azzerato.
         """
         if energy_kwh is not None:
             self._last_energy = energy_kwh
         events: list[str] = []
+        if scheduled:
+            self.pending_finish_since = None
+            self.cycle_started_at = None
+            self.energy_at_start = None
+            self.state = STATE_SCHEDULED
+            return events
+        if self.state == STATE_SCHEDULED and signal is False and not paused:
+            # Partenza ritardata annullata: niente ciclo, niente eventi.
+            self.state = STATE_OFF
+            self.cycle_started_at = None
+            self.energy_at_start = None
+            self.pending_finish_since = None
+            return events
         if paused and self.state in (STATE_RUNNING, STATE_PAUSED):
             self.pending_finish_since = None
             self.state = STATE_PAUSED

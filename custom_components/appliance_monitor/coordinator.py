@@ -71,8 +71,10 @@ from .cycle import (
     build_display_config,
     combine_signals,
     is_paused_state,
+    is_scheduled_state,
     maintenance_alarm_state,
     parse_float,
+    scheduled_candidate_entity_ids,
     product_alarm_state,
     signal_from_binary,
     signal_from_power,
@@ -263,6 +265,11 @@ class ApplianceCoordinator:
             )
         ]
         watched = [e for e in watched if e]
+        # Sorelle testuali per partenza ritardata (delaywash ecc.):
+        # la progress configurata e' la percentuale, non la fase.
+        watched += [
+            e for e in self.scheduled_entity_ids if e not in watched
+        ]
         watched += [e for e in self.product_entities if e not in watched]
         watched += [e for e in self.maintenance_entities if e not in watched]
         # Le info alimentano metriche/chip della card: ascoltale per
@@ -350,6 +357,32 @@ class ApplianceCoordinator:
         """Pausa da stato macchina (pause/paused), ciclo attivo."""
         return is_paused_state(self.machine_state)
 
+    @property
+    def progress_state(self) -> str | None:
+        return self._state_of(CONF_PROGRESS_ENTITY)
+
+    @property
+    def scheduled_entity_ids(self) -> list[str]:
+        return scheduled_candidate_entity_ids(
+            self._entity(CONF_STATE_ENTITY),
+            self._entity(CONF_PROGRESS_ENTITY),
+        )
+
+    @property
+    def scheduled(self) -> bool:
+        """Partenza ritardata da avanzamento/fase/stato macchina.
+
+        Samsung lavatrice/asciugatrice: avanzamento testuale
+        "delaywash"/"delaydry" (entita' sorella della percentuale)
+        con stato macchina active e binary in esecuzione on.
+        Home Connect lavastoviglie: stato funzionamento
+        "delayedstart".
+        """
+        return any(
+            is_scheduled_state(self._raw_state(entity_id))
+            for entity_id in self.scheduled_entity_ids
+        )
+
     def _signal(self) -> bool | None:
         # Priorita': binary in esecuzione > stato testuale > potenza.
         # La potenza istantanea e' opzionale: se c'e', serve anche
@@ -406,12 +439,18 @@ class ApplianceCoordinator:
                     )
 
     def _evaluate(self) -> None:
+        previous = self.tracker.state
         events = self.tracker.update(
             self._signal(),
             dt_util.utcnow().timestamp(),
             self._energy_kwh(),
-            paused=self.paused,
+            paused=self.paused and not self.scheduled,
+            scheduled=self.scheduled,
         )
+        if self.tracker.state != previous and not events:
+            # Transizioni senza evento (scheduled, annullo partenza
+            # ritardata): persisti comunque lo stato.
+            self._persist()
         self._after_events(events)
 
     def _after_events(self, events: list[str]) -> None:

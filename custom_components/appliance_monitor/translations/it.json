@@ -151,6 +151,7 @@
           "off": "Spento",
           "running": "In funzione",
           "paused": "In pausa",
+          "scheduled": "Programmata",
           "finished": "Finito, da svuotare"
         }
       },

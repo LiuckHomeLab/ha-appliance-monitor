@@ -53,6 +53,7 @@ from .const import (
     EVENT_LOAD_PAUSED,
     EVENT_LOAD_RESUMED,
     STATE_RUNNING,
+    STATE_SCHEDULED,
     TYPE_ICONS,
 )
 from .cycle import parse_float
@@ -162,6 +163,7 @@ class HomeCoordinator:
                     name=coord.name,
                     priority=int(cfg.get(CONF_LOAD_PRIORITY, DEFAULT_LOAD_PRIORITY)),
                     running=coord.tracker.state == STATE_RUNNING,
+                    scheduled=coord.tracker.state == STATE_SCHEDULED,
                     pausable=bool(cfg.get(CONF_LOAD_PAUSABLE)),
                     remote_ok=remote_ok,
                     has_pause_command=bool(cfg.get(CONF_PAUSE_ENTITY)),
@@ -275,6 +277,7 @@ class HomeCoordinator:
                     "name": c.name,
                     "priority": c.priority,
                     "running": c.running,
+                    "scheduled": c.scheduled,
                     "pausable": c.pausable,
                     "paused_by_load_manager": c.entry_id in paused,
                     "remote_ok": c.remote_ok,

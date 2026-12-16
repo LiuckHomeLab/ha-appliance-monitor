@@ -21,6 +21,8 @@ from cycle import (  # noqa: E402
     build_display_config,
     combine_signals,
     is_paused_state,
+    is_scheduled_state,
+    scheduled_candidate_entity_ids,
     maintenance_alarm_state,
     product_alarm_state,
     signal_from_binary,
@@ -302,6 +304,90 @@ def test_paused_persistence():
     assert restored.cycle_started_at == 100
     assert restored.update(True, now=300) == []
     assert restored.state == "running"
+
+
+def test_scheduled_detection_values():
+    # Samsung lavatrice/asciugatrice, Home Connect lavastoviglie.
+    assert is_scheduled_state("delaywash") is True
+    assert is_scheduled_state("delaydry") is True
+    assert is_scheduled_state("delayedstart") is True
+    assert is_scheduled_state("DelayedStart") is True
+    assert is_scheduled_state("delayed_start") is True
+    assert is_scheduled_state("scheduled") is True
+    assert is_scheduled_state("partenza ritardata") is True
+    assert is_scheduled_state("in_attesa") is True
+    assert is_scheduled_state("drying") is False
+    assert is_scheduled_state("wash") is False
+    assert is_scheduled_state("ready") is False
+    assert is_scheduled_state("43") is False
+    assert is_scheduled_state("unavailable") is False
+    assert is_scheduled_state(None) is False
+
+
+def test_scheduled_candidate_entities():
+    # progress configurata = percentuale; delaywash sta nella sorella.
+    ids = scheduled_candidate_entity_ids(
+        "sensor.lavatrice_stato_macchina",
+        "sensor.lavatrice_avanzamento_percentuale",
+    )
+    assert "sensor.lavatrice_avanzamento_2" in ids
+    ids = scheduled_candidate_entity_ids(
+        "sensor.cucina_lavastoviglie_stato_funzionamento_2",
+        "sensor.cucina_lavastoviglie_avanzamento_programma",
+    )
+    assert "sensor.cucina_lavastoviglie_fase_programma" in ids
+    assert "sensor.cucina_lavastoviglie_stato_funzionamento" in ids
+
+
+def test_scheduled_then_running_then_finished():
+    # Caso Luca: partenza ritardata, binary on ma ciclo non partito.
+    tracker = make_tracker()
+    assert tracker.update(True, now=1000, energy_kwh=50.0, scheduled=True) == []
+    assert tracker.state == "scheduled"
+    assert tracker.cycle_started_at is None
+    assert tracker.update(True, now=2000, energy_kwh=50.0, scheduled=True) == []
+    assert tracker.tick(now=3000) == []
+    assert tracker.state == "scheduled"
+    # Partenza vera: evento started solo ora, tempi da qui.
+    assert tracker.update(True, now=10000, energy_kwh=50.1) == [EVENT_STARTED]
+    assert tracker.state == "running"
+    assert tracker.cycle_started_at == 10000
+    assert tracker.update(False, now=13600, energy_kwh=50.9) == []
+    assert tracker.tick(now=13721, energy_kwh=50.9) == [EVENT_FINISHED]
+    assert tracker.last_cycle_duration_s == 3600
+    assert tracker.last_cycle_energy_kwh == 0.8
+    assert tracker.total_cycles == 1
+
+
+def test_scheduled_cancel_no_events():
+    tracker = make_tracker()
+    tracker.update(True, now=1000, scheduled=True)
+    assert tracker.state == "scheduled"
+    # Annullo: segnale cade, niente finished ne' conteggio.
+    assert tracker.update(False, now=2000) == []
+    assert tracker.state == "off"
+    assert tracker.tick(now=3000) == []
+    assert tracker.total_cycles == 0
+
+
+def test_scheduled_clears_false_running():
+    # Primo avvio dopo aggiornamento: stato persistito running ma
+    # in realta' partenza ritardata.
+    tracker = make_tracker()
+    tracker.update(True, now=1000, energy_kwh=50.0)
+    assert tracker.state == "running"
+    assert tracker.update(True, now=1100, scheduled=True) == []
+    assert tracker.state == "scheduled"
+    assert tracker.cycle_started_at is None
+    assert tracker.update(True, now=5000, energy_kwh=50.0) == [EVENT_STARTED]
+
+
+def test_scheduled_persistence():
+    tracker = make_tracker()
+    tracker.update(True, now=1000, scheduled=True)
+    restored = CycleTracker.from_dict(tracker.to_dict())
+    assert restored.state == "scheduled"
+    assert restored.update(True, now=2000) == [EVENT_STARTED]
 
 
 if __name__ == "__main__":

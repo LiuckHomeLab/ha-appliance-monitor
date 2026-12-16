@@ -8,8 +8,8 @@ const ICONS = { washer:"mdi:washing-machine", dryer:"mdi:tumble-dryer",
   dishwasher:"mdi:dishwasher", oven:"mdi:stove", fridge:"mdi:fridge",
   microwave:"mdi:microwave", generic:"mdi:power-plug", climate:"mdi:snowflake" };
 const TEXT = {
-  it:{off:"In attesa",running:"In funzione",paused:"In pausa",finished:"Finito, da svuotare",
-    pillOff:"○ IN ATTESA",pillRun:"● IN FUNZIONE",pillPaused:"❚❚ IN PAUSA",pillFin:"✓ TERMINATO",
+  it:{off:"In attesa",running:"In funzione",paused:"In pausa",scheduled:"Partenza ritardata",finished:"Finito, da svuotare",
+    pillOff:"○ IN ATTESA",pillRun:"● IN FUNZIONE",pillPaused:"❚❚ IN PAUSA",pillScheduled:"◷ PROGRAMMATA",pillFin:"✓ TERMINATO",
     completed:"COMPLETATO",finish:"Fine stimata",energy:"Energia ciclo",
     lastEnergy:"Energia ultimo ciclo",lastDuration:"Durata ultimo ciclo",
     cycles:"Cicli totali",emptied:"Segna svuotato",start:"Avvio",
@@ -18,8 +18,8 @@ const TEXT = {
     unavailable:"non disponibile",remoteOff:"○ Controllo remoto disattivo",
     remoteOn:"● Controllo remoto attivo",ok:"OK",alarm:"da controllare",
     on:"attivo",offState:"spento"},
-  en:{off:"Idle",running:"Running",paused:"Paused",finished:"Finished, to empty",
-    pillOff:"○ IDLE",pillRun:"● RUNNING",pillPaused:"❚❚ PAUSED",pillFin:"✓ FINISHED",
+  en:{off:"Idle",running:"Running",paused:"Paused",scheduled:"Delayed start",finished:"Finished, to empty",
+    pillOff:"○ IDLE",pillRun:"● RUNNING",pillPaused:"❚❚ PAUSED",pillScheduled:"◷ SCHEDULED",pillFin:"✓ FINISHED",
     completed:"COMPLETED",finish:"Estimated finish",energy:"Cycle energy",
     lastEnergy:"Last cycle energy",lastDuration:"Last cycle duration",
     cycles:"Total cycles",emptied:"Mark emptied",start:"Start",
@@ -356,10 +356,11 @@ class ApplianceMonitorCard extends HTMLElement {
     if(!running&&state!=="paused") this._localPaused=false;
     const paused=state==="paused"||((running||state==="paused")&&machinePaused)
       ||(running&&!attrs.state_entity&&!!this._localPaused);
+    const scheduled=state==="scheduled";
     const active=running||paused;
     const type=ICONS[attrs.appliance_type]?attrs.appliance_type:"generic";
     const title=this._config.title||attrs.appliance_name||attrs.friendly_name||this._config.entity;
-    const pill=paused?t.pillPaused:running?t.pillRun:state==="finished"?t.pillFin:t.pillOff;
+    const pill=paused?t.pillPaused:scheduled?t.pillScheduled:running?t.pillRun:state==="finished"?t.pillFin:t.pillOff;
     const finishId=this._config.finish_entity||attrs.finish_entity;
     const finish=finishId&&this._hass.states[finishId]
       ?this._fmtFinish(this._hass.states[finishId].state):null;
@@ -375,7 +376,7 @@ class ApplianceMonitorCard extends HTMLElement {
     const hasProgress=!isNaN(raw);
     const pct=state==="finished"?100:active&&hasProgress
       ?Math.min(100,Math.max(0,raw)):0;
-    const pctText=active&&!hasProgress?"—":`${Math.round(pct)}%`;
+    const pctText=scheduled?"◷":active&&!hasProgress?"—":`${Math.round(pct)}%`;
     const CIRC=2*Math.PI*48, offset=CIRC*(1-pct/100);
     const imageUrl=this._config.image_url||attrs.image_url;
     const machine=imageUrl
@@ -385,14 +386,14 @@ class ApplianceMonitorCard extends HTMLElement {
       :illustration(type,running,this._uid);
     const dur=attrs.last_cycle_duration_s;
     const metrics=[
-      active&&finish?this._metric(t.finish,finish):"",
+      (active||scheduled)&&finish?this._metric(t.finish,finish):"",
       active&&energy!=null&&!isNaN(energy)?this._metric(t.energy,`${Number(energy).toFixed(2)} kWh`):"",
       !active&&attrs.last_cycle_energy_kwh!=null?this._metric(t.lastEnergy,`${Number(attrs.last_cycle_energy_kwh).toFixed(2)} kWh`):"",
       dur!=null?this._metric(t.lastDuration,`${Math.round(dur/60)} min`):"",
       attrs.total_cycles!=null?this._metric(t.cycles,attrs.total_cycles):"",
       ...(Array.isArray(attrs.info_entities)?attrs.info_entities:[])
         .filter(id=>id&&!["binary_sensor","switch"].includes(id.split(".")[0]))
-        .map(id=>this._infoMetric(id,attrs,active)),
+        .map(id=>this._infoMetric(id,attrs,active||scheduled)),
     ].join("");
     const remoteId=attrs.remote_control_entity;
     const remoteOff=!!remoteId&&this._hass.states[remoteId]?.state!=="on";
@@ -403,7 +404,7 @@ class ApplianceMonitorCard extends HTMLElement {
     // In funzione: programmazione nascosta (non serve a ciclo avviato).
     // Remote off: comandi/programmazione nascosti, ma il toggle che
     // riaccende il controllo (es. alimentazione) resta visibile.
-    const controls=active?[]:remoteOff
+    const controls=(active||scheduled)?[]:remoteOff
       ?allControls.filter(id=>id===remoteId):allControls;
     const act=(id,kind,label,sym,enabled,cls="")=>id
       ?`<button class="am-action ${cls}" id="am-${kind}" ${enabled?"":"disabled"}><span>${sym}</span>${label}</button>`:"";
@@ -432,6 +433,7 @@ class ApplianceMonitorCard extends HTMLElement {
       .am-title{font-size:19px;font-weight:750;letter-spacing:-.3px}
       .am-status{font-size:12px;color:var(--secondary-text-color);margin-top:4px}
       .am-pill.warn{background:rgba(230,155,45,.18);color:var(--warning-color,#a66a00)}
+      .am-pill.sched{background:rgba(59,130,246,.16);color:#2563eb}
       .am-pill{font-size:10px;font-weight:750;letter-spacing:.3px;padding:7px 10px;border-radius:99px;
         background:var(--secondary-background-color);color:var(--secondary-text-color);white-space:nowrap}
       .am-main{display:grid;grid-template-columns:1fr 116px;align-items:center;gap:8px;margin-top:15px}
@@ -501,13 +503,13 @@ class ApplianceMonitorCard extends HTMLElement {
     </style>
     <section class="am-hero">
       <div class="am-top"><div><div class="am-title">${esc(title)}</div>
-        <div class="am-status">${esc(paused?t.paused:(t[state]||state))}</div></div>
-        <div class="am-pill${paused?" warn":""}">${pill}</div></div>
+        <div class="am-status">${esc(scheduled?t.scheduled+(finish?` · ${t.finish} ${finish}`:""):paused?t.paused:(t[state]||state))}</div></div>
+        <div class="am-pill${paused?" warn":scheduled?" sched":""}">${pill}</div></div>
       <div class="am-main">
         <div class="am-machine">${machine}</div>
         <div class="am-ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="48"/>
           <circle class="value" cx="56" cy="56" r="48"/></svg>
-          <div class="am-pct">${pctText}<small>${t.completed}</small></div></div>
+          <div class="am-pct">${pctText}<small>${scheduled?t.pillScheduled.replace("◷ ",""):t.completed}</small></div></div>
       </div>
       ${metrics?`<div class="am-details">${metrics}</div>`:""}
     </section>
@@ -516,9 +518,9 @@ class ApplianceMonitorCard extends HTMLElement {
       <div class="am-actions"><button class="am-action primary am-emptied" id="am-emptied">
       <span>✓</span>${t.emptied}</button></div>`:""}
     ${hasCommands?`<div class="am-actions">
-      ${act(attrs.start_entity,"start",paused?t.resume:t.start,"▶",!running,"primary")}
+      ${act(attrs.start_entity,"start",paused?t.resume:t.start,"▶",!running&&!scheduled,"primary")}
       ${act(attrs.pause_entity,"pause",t.pause,"❚❚",running&&!paused)}
-      ${act(attrs.stop_entity,"stop",t.stop,"■",active,"stop")}
+      ${act(attrs.stop_entity,"stop",t.stop,"■",active||scheduled,"stop")}
     </div>
     ${this._confirmStop?`<div class="am-confirm"><span>${t.confirmStop}</span>
       <button class="danger" id="am-stop-confirm">${t.confirm}</button>
@@ -1049,12 +1051,12 @@ window.customCards.push({
 const HOME_TEXT = {
   it:{title:"Casa",power:"Potenza casa",limit:"Limite contatore",threshold:"Soglia",
     ok:"● OK",over:"● SOPRA SOGLIA",paused:"⏸ CARICHI IN PAUSA",
-    running:"in funzione",pausedLoad:"in pausa (gestione carichi)",resumesBelow:"riprende sotto",estimated:"stimati",measured:"misurati",
+    running:"in funzione",scheduledLoad:"programmata",pausedLoad:"in pausa (gestione carichi)",resumesBelow:"riprende sotto",estimated:"stimati",measured:"misurati",
     idle:"ferma",off:"spento",priority:"priorità",noLoads:"Nessun carico pausabile",nextNone:"Prossima azione: nessuna",nextPause:"Prossima azione: pausa",nextStop:"Prossima azione: arresto (ultima risorsa)",noRemote:"Smart Control spento",
     unavailable:"Sensore potenza non disponibile"},
   en:{title:"Home",power:"Home power",limit:"Meter limit",threshold:"Threshold",
     ok:"● OK",over:"● OVER THRESHOLD",paused:"⏸ LOADS PAUSED",
-    running:"running",pausedLoad:"paused (load management)",resumesBelow:"resumes below",estimated:"estimated",measured:"measured",
+    running:"running",scheduledLoad:"scheduled",pausedLoad:"paused (load management)",resumesBelow:"resumes below",estimated:"estimated",measured:"measured",
     idle:"idle",off:"off",priority:"priority",noLoads:"No pausable loads",nextNone:"Next action: none",nextPause:"Next action: pause",nextStop:"Next action: stop (last resort)",noRemote:"Smart Control off",
     unavailable:"Power sensor unavailable"},
 };
@@ -1100,9 +1102,10 @@ class ApplianceHomeCard extends HTMLElement {
       const liveTxt=l.current_draw_w!=null?` · ${Math.round(l.current_draw_w)} W`:"";
       const state=l.paused_by_load_manager
         ?t.pausedLoad+drawTxt+(l.resume_below_w?` · ${t.resumesBelow} ${fmt(l.resume_below_w)}`:"")
-        :(l.running?(l.remote_ok===false?t.running+" · "+t.noRemote:t.running)+liveTxt
-          :(l.kind==="climate"?t.off:t.idle));
-      const color=l.paused_by_load_manager?"#d97706":(l.running?"#16a34a":"var(--secondary-text-color)");
+        :(l.scheduled?t.scheduledLoad
+          :(l.running?(l.remote_ok===false?t.running+" · "+t.noRemote:t.running)+liveTxt
+          :(l.kind==="climate"?t.off:t.idle)));
+      const color=l.paused_by_load_manager?"#d97706":(l.scheduled?"#2563eb":(l.running?"#16a34a":"var(--secondary-text-color)"));
       const icon=l.icon||ICONS[l.appliance_type]||(l.kind==="climate"?ICONS.climate:ICONS.generic);
       return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--divider-color)">
         <span style="display:flex;align-items:center;gap:8px;min-width:0">

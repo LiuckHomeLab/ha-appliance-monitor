@@ -25,6 +25,7 @@ from .const import (
     STATE_OFF,
     STATE_PAUSED,
     STATE_RUNNING,
+    STATE_SCHEDULED,
 )
 from .coordinator import ApplianceCoordinator
 from .entity import ApplianceEntity
@@ -59,10 +60,10 @@ async def async_setup_entry(
 
 
 class ApplianceStateSensor(ApplianceEntity, SensorEntity):
-    """Stato: off / running / paused / finished."""
+    """Stato: off / scheduled / running / paused / finished."""
 
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = [STATE_OFF, STATE_RUNNING, STATE_PAUSED, STATE_FINISHED]
+    _attr_options = [STATE_OFF, STATE_SCHEDULED, STATE_RUNNING, STATE_PAUSED, STATE_FINISHED]
 
     def __init__(self, coordinator: ApplianceCoordinator) -> None:
         super().__init__(coordinator, "state", "stato")
@@ -80,6 +81,8 @@ class ApplianceStateSensor(ApplianceEntity, SensorEntity):
             "appliance_name": self.coordinator.name,
             "total_cycles": tracker.total_cycles,
             "machine_state": self.coordinator.machine_state,
+            "progress_state": self.coordinator.progress_state,
+            "scheduled": self.coordinator.scheduled,
             "last_cycle_duration_s": tracker.last_cycle_duration_s,
             "last_cycle_energy_kwh": tracker.last_cycle_energy_kwh,
             "current_cycle_energy_kwh": tracker.current_cycle_energy_kwh,

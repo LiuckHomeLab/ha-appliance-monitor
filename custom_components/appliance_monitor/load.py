@@ -30,6 +30,7 @@ class LoadCandidate:
     name: str
     priority: int = 100
     running: bool = False
+    scheduled: bool = False  # partenza ritardata: non e' un carico attivo
     pausable: bool = False
     remote_ok: bool = True
     has_pause_command: bool = False

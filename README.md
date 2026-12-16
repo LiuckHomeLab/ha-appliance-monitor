@@ -1,7 +1,7 @@
 # Appliance Monitor
 
 Monitoraggio elettrodomestici per Home Assistant: stato del ciclo
-(spento / in funzione / finito da svuotare), energia per ciclo, durata,
+(spento / programmata / in funzione / in pausa / finito da svuotare), energia per ciclo, durata,
 conteggio cicli e notifiche di avvio/fine ciclo e mancanza prodotti —
 **senza bisogno della potenza
 istantanea**.
@@ -17,6 +17,17 @@ Le sorgenti sono tutte opzionali e configurabili, in ordine di priorità:
 3. **potenza istantanea** con soglie di avvio/fine — fallback per prese
    smart su elettrodomestici non connessi.
 
+La **partenza ritardata** viene riconosciuta dai valori testuali di
+avanzamento/fase/stato (`delaywash` lavatrice Samsung, `delaydry`
+asciugatrice Samsung, `delayedstart` lavastoviglie Home Connect,
+`scheduled`, "partenza ritardata", ...), anche quando stanno in
+un'entità sorella di quella configurata (la percentuale di
+avanzamento non basta): lo stato diventa `scheduled` (card:
+"◷ PROGRAMMATA", fine stimata, niente animazione), senza notifica di
+avvio; tempi ed energia del ciclo partono solo alla partenza vera,
+e la gestione carichi non la considera un carico attivo. Annullare
+la partenza ritardata torna a `off` senza eventi.
+
 Se configuri anche il sensore di **energia totale (kWh)**, calcola
 l'energia del ciclo in corso e dell'ultimo ciclo. Il sensore porta
 (opzionale) resetta automaticamente lo stato "finito da svuotare".
@@ -25,7 +36,7 @@ l'energia del ciclo in corso e dell'ultimo ciclo. Il sensore porta
 
 | Entità | Descrizione |
 |---|---|
-| `sensor.<nome>_stato` | `off` / `running` / `paused` / `finished` |
+| `sensor.<nome>_stato` | `off` / `scheduled` / `running` / `paused` / `finished` |
 | `binary_sensor.<nome>_in_funzione` | ciclo in corso |
 | `sensor.<nome>_energia_ciclo` | kWh ciclo in corso (se energia configurata) |
 | `sensor.<nome>_energia_ultimo_ciclo` | kWh ultimo ciclo |
