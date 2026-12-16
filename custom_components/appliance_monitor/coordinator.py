@@ -19,7 +19,11 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_CONTROL_ENTITIES,
+    CONF_DOOR_ALARM_DELAY,
     CONF_DOOR_ENTITY,
+    CONF_NOTIFY_COLD_ALARM,
+    CONF_TEMP_ALARM_C,
+    CONF_TEMP_ALARM_DELAY,
     CONF_TEMPERATURE_ENTITY,
     CONF_ENERGY_ENTITY,
     CONF_FINISH_DELAY,
@@ -50,6 +54,7 @@ from .const import (
     CONF_STATE_ENTITY,
     CONF_STOP_ENTITY,
     CONF_TYPE,
+    DEFAULT_DOOR_ALARM_DELAY_MINUTES,
     DEFAULT_FINISH_DELAY_MINUTES,
     DEFAULT_MAINTENANCE_ALARM_VALUES,
     DEFAULT_MAINTENANCE_THRESHOLD,
@@ -58,15 +63,23 @@ from .const import (
     DEFAULT_POWER_START_W,
     DEFAULT_PRODUCT_ALARM_VALUES,
     DEFAULT_RUNNING_VALUES,
+    DEFAULT_TEMP_ALARM_C,
+    DEFAULT_TEMP_ALARM_DELAY_MINUTES,
     DOMAIN,
+    EVENT_COLD_ALARM,
+    EVENT_COLD_ALARM_RECOVERED,
     EVENT_CYCLE_FINISHED,
     EVENT_CYCLE_STARTED,
     EVENT_MAINTENANCE_DUE,
     EVENT_PRODUCT_LOW,
 )
 from .cycle import (
+    COLD_ALARM_DOOR,
+    COLD_ALARM_TEMPERATURE,
+    COLD_EVENT_RECOVERED,
     EVENT_FINISHED,
     EVENT_STARTED,
+    ColdAlarmTracker,
     CycleTracker,
     ProductAlarmTracker,
     build_display_config,
@@ -80,6 +93,8 @@ from .cycle import (
     signal_from_binary,
     signal_from_power,
     signal_from_text,
+    temperature_alarm_state,
+    temperature_to_celsius,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -118,6 +133,7 @@ class ApplianceCoordinator:
         )
         self.products = ProductAlarmTracker()
         self.maintenance = ProductAlarmTracker()
+        self.cold_alarms = ColdAlarmTracker()
         self._listeners: list[Callable[[], None]] = []
         self._unsub: list[Callable[[], None]] = []
 
@@ -252,6 +268,9 @@ class ApplianceCoordinator:
         self.maintenance = ProductAlarmTracker.from_dict(
             stored.get("maintenance")
         )
+        self.cold_alarms = ColdAlarmTracker.from_dict(
+            stored.get("cold_alarms")
+        )
         watched = [
             self._entity(key)
             for key in (
@@ -293,6 +312,10 @@ class ApplianceCoordinator:
             self._evaluate_product(entity_id, seed=True)
         for entity_id in self.maintenance_entities:
             self._evaluate_maintenance(entity_id, seed=True)
+        # Allarmi frigo/congelatore: niente seed, il ritardo fa da
+        # filtro; un episodio persistito oltre il ritardo (es. HA
+        # spento a lungo) notifica subito, uno gia' notificato no.
+        self._evaluate_cold_alarms()
         # Valutazione iniziale (es. ciclo gia' in corso all'avvio di HA).
         self._evaluate()
 
@@ -414,11 +437,11 @@ class ApplianceCoordinator:
         ):
             self._persist()
             self._notify_listeners()
-            return
         if entity_id in self.product_entities:
             self._evaluate_product(entity_id)
         if entity_id in self.maintenance_entities:
             self._evaluate_maintenance(entity_id)
+        self._evaluate_cold_alarms()
         self._evaluate()
 
     @callback
@@ -426,6 +449,8 @@ class ApplianceCoordinator:
         now = dt_util.utcnow().timestamp()
         events = self.tracker.tick(now, self._energy_kwh())
         self._after_events(events)
+        # Il ritardo allarme scade anche senza cambi di stato.
+        self._evaluate_cold_alarms()
         if self.cfg.get(CONF_PRODUCT_REMINDER):
             due_products = self.products.reminders_due(now)
             due_maintenance = self.maintenance.reminders_due(now)
@@ -515,6 +540,7 @@ class ApplianceCoordinator:
                     "tracker": self.tracker.to_dict(),
                     "products": self.products.to_dict(),
                     "maintenance": self.maintenance.to_dict(),
+                    "cold_alarms": self.cold_alarms.to_dict(),
                 }
             )
         )
@@ -638,3 +664,131 @@ class ApplianceCoordinator:
         if reminder:
             message += " (promemoria)"
         await self._async_notify("🔧", message)
+
+    # -- allarmi frigo/congelatore ---------------------------------------
+    @property
+    def _is_cold(self) -> bool:
+        return self.appliance_type in ("fridge", "freezer")
+
+    def _temperature_c(self) -> float | None:
+        entity_id = self._entity(CONF_TEMPERATURE_ENTITY)
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            return None
+        return temperature_to_celsius(
+            parse_float(state.state),
+            state.attributes.get("unit_of_measurement"),
+        )
+
+    def _temp_threshold_c(self) -> float:
+        value = self.cfg.get(CONF_TEMP_ALARM_C)
+        return float(DEFAULT_TEMP_ALARM_C if value is None else value)
+
+    def _cold_delay_s(self, key: str, default_minutes: float) -> float:
+        value = self.cfg.get(key)
+        minutes = default_minutes if value is None else float(value)
+        return max(minutes, 0.0) * 60
+
+    def _evaluate_cold_alarms(self) -> None:
+        """Allarme temperatura/porta con ritardo, una volta per episodio.
+
+        Come prodotti/manutenzione: indipendente dai toggle ciclo,
+        usa il servizio notify configurato (vuoto = solo eventi).
+        """
+        if not self._is_cold:
+            return
+        before = self.cold_alarms.to_dict()
+        if not self.cfg.get(CONF_NOTIFY_COLD_ALARM, True):
+            # Spento: dimentica gli episodi, riaccendendolo il
+            # ritardo riparte da zero (niente rientri orfani).
+            self.cold_alarms.reset(COLD_ALARM_TEMPERATURE)
+            self.cold_alarms.reset(COLD_ALARM_DOOR)
+        else:
+            now = dt_util.utcnow().timestamp()
+            if self._entity(CONF_TEMPERATURE_ENTITY):
+                event = self.cold_alarms.update(
+                    COLD_ALARM_TEMPERATURE,
+                    temperature_alarm_state(
+                        self._temperature_c(), self._temp_threshold_c()
+                    ),
+                    now,
+                    self._cold_delay_s(
+                        CONF_TEMP_ALARM_DELAY,
+                        DEFAULT_TEMP_ALARM_DELAY_MINUTES,
+                    ),
+                )
+                if event:
+                    self._cold_alarm_event(COLD_ALARM_TEMPERATURE, event)
+            else:
+                self.cold_alarms.reset(COLD_ALARM_TEMPERATURE)
+            if self._entity(CONF_DOOR_ENTITY):
+                event = self.cold_alarms.update(
+                    COLD_ALARM_DOOR,
+                    signal_from_binary(self._state_of(CONF_DOOR_ENTITY)),
+                    now,
+                    self._cold_delay_s(
+                        CONF_DOOR_ALARM_DELAY,
+                        DEFAULT_DOOR_ALARM_DELAY_MINUTES,
+                    ),
+                )
+                if event:
+                    self._cold_alarm_event(COLD_ALARM_DOOR, event)
+            else:
+                self.cold_alarms.reset(COLD_ALARM_DOOR)
+        if self.cold_alarms.to_dict() != before:
+            self._persist()
+
+    def _cold_alarm_event(self, kind: str, event: str) -> None:
+        recovered = event == COLD_EVENT_RECOVERED
+        self.hass.bus.async_fire(
+            EVENT_COLD_ALARM_RECOVERED if recovered else EVENT_COLD_ALARM,
+            self._event_data(kind=kind),
+        )
+        self.hass.async_create_task(
+            self._async_notify_cold_alarm(kind, recovered)
+        )
+
+    @staticmethod
+    def _fmt_c(value: float) -> str:
+        return f"{value:.1f}".replace(".", ",") + " °C"
+
+    async def _async_notify_cold_alarm(
+        self, kind: str, recovered: bool
+    ) -> None:
+        if kind == COLD_ALARM_TEMPERATURE:
+            temperature = self._temperature_c()
+            threshold = self._temp_threshold_c()
+            if recovered:
+                message = f"{self.name}: temperatura rientrata"
+                if temperature is not None:
+                    message += (
+                        f" ({self._fmt_c(temperature)},"
+                        f" soglia {self._fmt_c(threshold)})"
+                    )
+                message += "."
+            else:
+                message = f"{self.name}: allarme temperatura"
+                if temperature is not None:
+                    message += f" {self._fmt_c(temperature)}"
+                message += f" sopra la soglia di {self._fmt_c(threshold)}"
+                since = self.cold_alarms.since(COLD_ALARM_TEMPERATURE)
+                if since is not None:
+                    minutes = round(
+                        (dt_util.utcnow().timestamp() - since) / 60
+                    )
+                    if minutes >= 1:
+                        message += f" da {minutes} min"
+                message += "."
+        elif recovered:
+            message = f"{self.name}: porta richiusa."
+        else:
+            message = f"{self.name}: porta aperta"
+            since = self.cold_alarms.since(COLD_ALARM_DOOR)
+            if since is not None:
+                minutes = round((dt_util.utcnow().timestamp() - since) / 60)
+                if minutes >= 1:
+                    message += f" da {minutes} min"
+            message += "."
+        await self._async_notify("✅" if recovered else "⚠️", message)

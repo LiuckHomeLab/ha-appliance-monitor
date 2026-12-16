@@ -3,7 +3,7 @@
     "step": {
       "appliance": {
         "title": "Add appliance",
-        "description": "Instant power is NOT required: the running sensor or the text state are enough. All sensors are optional, but at least one source among running, text state and power is needed. Optional command entities (start/pause/stop and a free list of programming entities) enable control from the included card. If the optional remote-control enable sensor is set and not active, the card shows monitoring only, hiding commands and programming. Cycle start/end and low-product notifications use the notify service below (empty = no notifications; appliance_monitor_* events still fire for automations). Optional progress sensor and image feed the percentage ring in the card.",
+        "description": "Instant power is NOT required: the running sensor or the text state are enough. All sensors are optional, but at least one source among running, text state, power, temperature and door is needed (fridge/freezer can run on temperature/door sensors alone). Optional command entities (start/pause/stop and a free list of programming entities) enable control from the included card. If the optional remote-control enable sensor is set and not active, the card shows monitoring only, hiding commands and programming. Cycle start/end, low-product and fridge/freezer temperature/door alarm notifications (after the configured delay, with a recovery notification) use the notify service below (empty = no notifications; appliance_monitor_* events still fire for automations). Optional progress sensor and image feed the percentage ring in the card.",
         "data": {
           "name": "Name",
           "appliance_type": "Type",
@@ -13,9 +13,12 @@
           "finish_entity": "Estimated finish / remaining time sensor (optional)",
           "progress_entity": "Progress percentage sensor 0-100 (optional, ring in the card)",
           "image_url": "Appliance image override (optional, e.g. /local/washer.png or URL; empty = built-in illustration)",
-          "door_entity": "Door sensor (optional, auto reset)",
+          "door_entity": "Door sensor (optional, auto reset and door-open alarm)",
           "temperature_entity": "Fridge/freezer temperature sensor (optional)",
           "temp_alarm_c": "Temperature alarm threshold (°C)",
+          "temp_alarm_delay_minutes": "Temperature alarm delay (min above threshold before notifying)",
+          "door_alarm_delay_minutes": "Door-open alarm delay (min before notifying)",
+          "notify_cold_alarm": "Temperature/door alarm notifications (fridge/freezer)",
           "power_entity": "Instant power sensor W/kW (optional, cycle detection + load management)",
           "running_values": "'Running' state values (comma separated, empty = defaults)",
           "start_entity": "Start command entity (button/switch, optional)",
@@ -77,7 +80,7 @@
       }
     },
     "error": {
-      "no_source": "Pick at least one source: running sensor, text state or power."
+      "no_source": "Pick at least one source: running sensor, text state, power, temperature or door."
     },
     "abort": {
       "home_exists": "A Home entry already exists.",
@@ -97,9 +100,12 @@
           "finish_entity": "Estimated finish / remaining time sensor (optional)",
           "progress_entity": "Progress percentage sensor 0-100 (optional, ring in the card)",
           "image_url": "Appliance image override (optional, e.g. /local/washer.png or URL; empty = built-in illustration)",
-          "door_entity": "Door sensor (optional, auto reset)",
+          "door_entity": "Door sensor (optional, auto reset and door-open alarm)",
           "temperature_entity": "Fridge/freezer temperature sensor (optional)",
           "temp_alarm_c": "Temperature alarm threshold (°C)",
+          "temp_alarm_delay_minutes": "Temperature alarm delay (min above threshold before notifying)",
+          "door_alarm_delay_minutes": "Door-open alarm delay (min before notifying)",
+          "notify_cold_alarm": "Temperature/door alarm notifications (fridge/freezer)",
           "power_entity": "Instant power sensor W/kW (optional)",
           "running_values": "'Running' state values (comma separated, empty = defaults)",
           "start_entity": "Start command entity (button/switch, optional)",

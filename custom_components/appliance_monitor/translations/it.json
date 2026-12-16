@@ -3,7 +3,7 @@
     "step": {
       "appliance": {
         "title": "Aggiungi elettrodomestico",
-        "description": "La potenza istantanea NON è necessaria: bastano il sensore 'in esecuzione' o lo stato testuale. Tutti i sensori sono opzionali, ma serve almeno una sorgente tra 'in esecuzione', stato testuale e potenza. Le entità di comando opzionali (avvio/pausa/arresto e lista libera di programmazione) abilitano il comando dalla card inclusa. Se il sensore opzionale di abilitazione controllo remoto è impostato e non attivo, la card mostra solo il monitoraggio, nascondendo comandi e programmazione. Le notifiche avvio/fine ciclo e mancanza prodotti usano il servizio notify indicato (vuoto = nessuna notifica, restano gli eventi appliance_monitor_* per le automazioni). Sensore avanzamento e immagine opzionali alimentano il cerchio con percentuale nella card.",
+        "description": "La potenza istantanea NON è necessaria: bastano il sensore 'in esecuzione' o lo stato testuale. Tutti i sensori sono opzionali, ma serve almeno una sorgente tra 'in esecuzione', stato testuale, potenza, temperatura e porta (frigo/congelatore anche da soli sensori temperatura/porta). Le entità di comando opzionali (avvio/pausa/arresto e lista libera di programmazione) abilitano il comando dalla card inclusa. Se il sensore opzionale di abilitazione controllo remoto è impostato e non attivo, la card mostra solo il monitoraggio, nascondendo comandi e programmazione. Le notifiche avvio/fine ciclo, mancanza prodotti e allarme temperatura/porta frigo/congelatore (dopo il ritardo configurato, con notifica di rientro) usano il servizio notify indicato (vuoto = nessuna notifica, restano gli eventi appliance_monitor_* per le automazioni). Sensore avanzamento e immagine opzionali alimentano il cerchio con percentuale nella card.",
         "data": {
           "name": "Nome",
           "appliance_type": "Tipo",
@@ -13,9 +13,12 @@
           "finish_entity": "Sensore fine stimata / tempo rimanente (opzionale)",
           "progress_entity": "Sensore avanzamento percentuale 0-100 (opzionale, anello nella card)",
           "image_url": "Immagine elettrodomestico personalizzata (opzionale, es. /local/lavatrice.png o URL; vuoto = illustrazione integrata)",
-          "door_entity": "Sensore porta (opzionale, reset automatico)",
+          "door_entity": "Sensore porta (opzionale, reset automatico e allarme porta aperta)",
           "temperature_entity": "Sensore temperatura frigo/freezer (opzionale)",
           "temp_alarm_c": "Soglia allarme temperatura (°C)",
+          "temp_alarm_delay_minutes": "Ritardo allarme temperatura (min sopra soglia prima della notifica)",
+          "door_alarm_delay_minutes": "Ritardo allarme porta aperta (min prima della notifica)",
+          "notify_cold_alarm": "Notifiche allarme temperatura/porta (frigo/congelatore)",
           "power_entity": "Sensore consumo istantaneo W/kW (opzionale, rilevamento ciclo + gestione carichi)",
           "running_values": "Valori di stato 'in funzione' (separati da virgola, vuoto = predefiniti)",
           "start_entity": "Entità comando avvio (button/switch, opzionale)",
@@ -77,7 +80,7 @@
       }
     },
     "error": {
-      "no_source": "Scegli almeno una sorgente: sensore 'in esecuzione', stato testuale o potenza."
+      "no_source": "Scegli almeno una sorgente: sensore 'in esecuzione', stato testuale, potenza, temperatura o porta."
     },
     "abort": {
       "home_exists": "Esiste gia una voce Casa.",
@@ -97,9 +100,12 @@
           "finish_entity": "Sensore fine stimata / tempo rimanente (opzionale)",
           "progress_entity": "Sensore avanzamento percentuale 0-100 (opzionale, anello nella card)",
           "image_url": "Immagine elettrodomestico personalizzata (opzionale, es. /local/lavatrice.png o URL; vuoto = illustrazione integrata)",
-          "door_entity": "Sensore porta (opzionale, reset automatico)",
+          "door_entity": "Sensore porta (opzionale, reset automatico e allarme porta aperta)",
           "temperature_entity": "Sensore temperatura frigo/freezer (opzionale)",
           "temp_alarm_c": "Soglia allarme temperatura (°C)",
+          "temp_alarm_delay_minutes": "Ritardo allarme temperatura (min sopra soglia prima della notifica)",
+          "door_alarm_delay_minutes": "Ritardo allarme porta aperta (min prima della notifica)",
+          "notify_cold_alarm": "Notifiche allarme temperatura/porta (frigo/congelatore)",
           "power_entity": "Sensore consumo istantaneo W/kW (opzionale)",
           "running_values": "Valori di stato 'in funzione' (separati da virgola, vuoto = predefiniti)",
           "start_entity": "Entità comando avvio (button/switch, opzionale)",

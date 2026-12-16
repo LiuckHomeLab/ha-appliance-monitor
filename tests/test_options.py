@@ -134,3 +134,33 @@ def test_climate_entry_power_entity_clear():
     merged = {**entry_data, **saved}
     assert merged["power_entity"] is None
     assert merged["climate_entity"] == "climate.clima_piano_terra"
+
+
+def test_cold_alarm_options_partial_save():
+    # Le nuove chiavi allarme frigo/congelatore non sono opzionali:
+    # un salvataggio parziale le conserva, un valore esplicito le
+    # aggiorna, e svuotare temperatura/porta resta None (non
+    # riemerge il valore originale da entry.data).
+    optional = OPTIONAL + ("temperature_entity", "door_entity")
+    entry_data = {"name": "Congelatore",
+                  "temperature_entity": "sensor.congelatore_temperatura",
+                  "door_entity": "binary_sensor.congelatore_porta",
+                  "temp_alarm_c": -12.0}
+    existing = {**entry_data, "temp_alarm_delay_minutes": 45.0,
+                "door_alarm_delay_minutes": 3.0,
+                "notify_cold_alarm": True}
+    saved = build_options({"name": "Congelatore"}, optional, existing)
+    assert saved["temp_alarm_delay_minutes"] == 45.0
+    assert saved["door_alarm_delay_minutes"] == 3.0
+    assert saved["notify_cold_alarm"] is True
+    assert saved["temp_alarm_c"] == -12.0
+    merged = {**entry_data, **saved}
+    assert merged["temperature_entity"] is None
+    assert merged["door_entity"] is None
+    # Toggle spento e ritardo 0 sono valori veri: restano salvati.
+    saved = build_options(
+        {"name": "Congelatore", "notify_cold_alarm": False,
+         "door_alarm_delay_minutes": 0.0},
+        optional, existing)
+    assert saved["notify_cold_alarm"] is False
+    assert saved["door_alarm_delay_minutes"] == 0.0

@@ -548,6 +548,103 @@ def maintenance_alarm_state(
     return False
 
 
+# -- allarmi frigo/congelatore -------------------------------------------
+# Temperatura sopra soglia e porta aperta allarmano solo se la
+# condizione persiste oltre il ritardo configurato (apertura porta,
+# sbrinamento e caricamento spesa non devono generare notifiche).
+# Una notifica per episodio, piu' quella di rientro se l'allarme era
+# stato notificato. Stato ignoto (sensore unavailable) congela i
+# timer: non resetta l'episodio e non conta come rientro.
+
+COLD_ALARM_TEMPERATURE = "temperature"
+COLD_ALARM_DOOR = "door"
+COLD_EVENT_ALARM = "alarm"
+COLD_EVENT_RECOVERED = "recovered"
+
+
+def temperature_to_celsius(value: float | None, unit: str | None) -> float | None:
+    """Converte in °C un sensore temperatura (°C/°F/K, default °C)."""
+    if value is None:
+        return None
+    normalized = (unit or "°C").strip().lower()
+    if normalized in ("°f", "f", "fahrenheit"):
+        return (value - 32.0) * 5.0 / 9.0
+    if normalized in ("k", "kelvin"):
+        return value - 273.15
+    return value
+
+
+def temperature_alarm_state(
+    temperature_c: float | None, threshold_c: float
+) -> bool | None:
+    """True = sopra soglia, False = a posto, None = ignoto."""
+    if temperature_c is None:
+        return None
+    return temperature_c > threshold_c
+
+
+@dataclass
+class ColdAlarmTracker:
+    """Episodi di allarme temperatura/porta con ritardo e anti-spam.
+
+    Per tipo ("temperature"/"door") ricorda da quando la condizione e'
+    attiva e se l'allarme e' gia' stato notificato. Persistito dal
+    coordinator: un riavvio di HA non azzera il ritardo ne' duplica
+    la notifica di un episodio gia' segnalato.
+    """
+
+    states: dict = field(default_factory=dict)
+    # kind -> {"since": epoch | None, "notified": bool}
+
+    def update(
+        self, kind: str, active: bool | None, now: float, delay_s: float
+    ) -> str | None:
+        """Registra la condizione; "alarm"/"recovered" se va notificato."""
+        if active is None:
+            return None
+        state = self.states.setdefault(kind, {"since": None, "notified": False})
+        if not active:
+            was_notified = bool(state.get("notified"))
+            state["since"] = None
+            state["notified"] = False
+            return COLD_EVENT_RECOVERED if was_notified else None
+        if state.get("since") is None:
+            state["since"] = now
+        if not state.get("notified") and now - float(state["since"]) >= delay_s:
+            state["notified"] = True
+            return COLD_EVENT_ALARM
+        return None
+
+    def reset(self, kind: str) -> None:
+        """Dimentica l'episodio senza notifica (sensore rimosso/spento)."""
+        self.states.pop(kind, None)
+
+    def since(self, kind: str) -> float | None:
+        state = self.states.get(kind) or {}
+        value = state.get("since")
+        return float(value) if value is not None else None
+
+    def to_dict(self) -> dict:
+        # Copia: il coordinator confronta prima/dopo per decidere
+        # se persistere, un riferimento condiviso lo renderebbe
+        # sempre uguale.
+        return {"states": {kind: dict(state) for kind, state in self.states.items()}}
+
+    @classmethod
+    def from_dict(cls, data: dict | None) -> "ColdAlarmTracker":
+        tracker = cls()
+        if data:
+            for kind, state in (data.get("states") or {}).items():
+                if not isinstance(state, dict):
+                    continue
+                since = state.get("since")
+                tracker.states[kind] = {
+                    "since": float(since) if since is not None else None,
+                    "notified": bool(state.get("notified")),
+                }
+        return tracker
+
+
 def _entity_list(raw) -> list[str]:
     """Normalizza una lista libera di entita' da config (str o lista)."""
     if isinstance(raw, str):

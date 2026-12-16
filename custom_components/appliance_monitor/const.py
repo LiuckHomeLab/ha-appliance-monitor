@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.4.28"
+VERSION = "0.4.29"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -15,6 +15,9 @@ CONF_IMAGE_URL = "image_url"
 CONF_DOOR_ENTITY = "door_entity"
 CONF_TEMPERATURE_ENTITY = "temperature_entity"
 CONF_TEMP_ALARM_C = "temp_alarm_c"
+CONF_TEMP_ALARM_DELAY = "temp_alarm_delay_minutes"
+CONF_DOOR_ALARM_DELAY = "door_alarm_delay_minutes"
+CONF_NOTIFY_COLD_ALARM = "notify_cold_alarm"
 CONF_RUNNING_VALUES = "running_values"
 CONF_POWER_START = "power_start_w"
 CONF_POWER_END = "power_end_w"
@@ -107,6 +110,13 @@ DEFAULT_RUNNING_VALUES = [
     "pausa",
 ]
 
+# Allarmi frigo/congelatore: la temperatura deve restare sopra soglia
+# in modo persistente (apertura porta e sbrinamento non devono
+# allarmare); la porta aperta troppo a lungo allarma prima.
+DEFAULT_TEMP_ALARM_C = -12.0
+DEFAULT_TEMP_ALARM_DELAY_MINUTES = 30.0
+DEFAULT_DOOR_ALARM_DELAY_MINUTES = 5.0
+
 DEFAULT_POWER_START_W = 10.0
 DEFAULT_POWER_END_W = 3.0
 DEFAULT_FINISH_DELAY_MINUTES = 2.0
@@ -148,6 +158,9 @@ EVENT_CYCLE_STARTED = "appliance_monitor_cycle_started"
 EVENT_CYCLE_FINISHED = "appliance_monitor_cycle_finished"
 EVENT_PRODUCT_LOW = "appliance_monitor_product_low"
 EVENT_MAINTENANCE_DUE = "appliance_monitor_maintenance_due"
+# Allarme frigo/congelatore (data: kind = "temperature" | "door").
+EVENT_COLD_ALARM = "appliance_monitor_cold_alarm"
+EVENT_COLD_ALARM_RECOVERED = "appliance_monitor_cold_alarm_recovered"
 
 # Valori testuali "manutenzione dovuta" (parola intera, configurabili).
 DEFAULT_MAINTENANCE_ALARM_VALUES = [

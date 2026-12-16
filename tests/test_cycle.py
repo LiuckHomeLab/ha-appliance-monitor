@@ -14,8 +14,13 @@ sys.path.insert(
 )
 
 from cycle import (  # noqa: E402
+    COLD_ALARM_DOOR,
+    COLD_ALARM_TEMPERATURE,
+    COLD_EVENT_ALARM,
+    COLD_EVENT_RECOVERED,
     EVENT_FINISHED,
     EVENT_STARTED,
+    ColdAlarmTracker,
     CycleTracker,
     ProductAlarmTracker,
     build_display_config,
@@ -28,6 +33,8 @@ from cycle import (  # noqa: E402
     signal_from_binary,
     signal_from_power,
     signal_from_text,
+    temperature_alarm_state,
+    temperature_to_celsius,
 )
 
 RUNNING = ["run", "wash", "dry", "rinse", "spin", "pause"]
@@ -435,6 +442,120 @@ def test_first_install_mid_cycle_omits_energy_and_duration():
     assert restored.tick(now=6200, energy_kwh=516.1) == [EVENT_FINISHED]
     assert restored.last_cycle_energy_kwh is None
     assert restored.last_cycle_duration_s is None
+
+
+
+# -- allarmi frigo/congelatore (v0.4.29) ---------------------------------
+
+def test_temperature_alarm_state_and_units():
+    assert temperature_alarm_state(-10.0, -12.0) is True
+    assert temperature_alarm_state(-12.0, -12.0) is False  # soglia esclusa
+    assert temperature_alarm_state(-18.0, -12.0) is False
+    assert temperature_alarm_state(None, -12.0) is None
+    assert temperature_to_celsius(-18.0, "°C") == -18.0
+    assert temperature_to_celsius(32.0, "°F") == 0.0
+    assert temperature_to_celsius(273.15, "K") == 0.0
+    assert temperature_to_celsius(None, "°F") is None
+    assert temperature_to_celsius(4.0, None) == 4.0
+
+
+def test_cold_alarm_waits_delay_then_notifies_once():
+    tracker = ColdAlarmTracker()
+    delay = 30 * 60
+    # Primo campione sopra soglia: niente notifica immediata.
+    assert tracker.update(COLD_ALARM_TEMPERATURE, True, 0, delay) is None
+    assert tracker.update(COLD_ALARM_TEMPERATURE, True, 29 * 60, delay) is None
+    assert tracker.update(
+        COLD_ALARM_TEMPERATURE, True, 30 * 60, delay) == COLD_EVENT_ALARM
+    # Anti-spam: stesso episodio, nessuna seconda notifica.
+    assert tracker.update(COLD_ALARM_TEMPERATURE, True, 60 * 60, delay) is None
+    assert tracker.update(COLD_ALARM_TEMPERATURE, True, 24 * 3600, delay) is None
+
+
+def test_cold_alarm_brief_excursion_no_notification_no_recovery():
+    tracker = ColdAlarmTracker()
+    delay = 30 * 60
+    # Apertura porta/sbrinamento: sopra soglia 10 min, poi rientra.
+    assert tracker.update(COLD_ALARM_TEMPERATURE, True, 0, delay) is None
+    assert tracker.update(COLD_ALARM_TEMPERATURE, False, 600, delay) is None
+    # Nuova escursione: il ritardo riparte da zero.
+    assert tracker.update(COLD_ALARM_TEMPERATURE, True, 700, delay) is None
+    assert tracker.update(
+        COLD_ALARM_TEMPERATURE, True, 700 + delay - 1, delay) is None
+    assert tracker.update(
+        COLD_ALARM_TEMPERATURE, True, 700 + delay, delay) == COLD_EVENT_ALARM
+
+
+def test_cold_alarm_recovery_only_after_notified_alarm():
+    tracker = ColdAlarmTracker()
+    delay = 5 * 60
+    assert tracker.update(COLD_ALARM_DOOR, True, 0, delay) is None
+    assert tracker.update(COLD_ALARM_DOOR, True, delay, delay) == COLD_EVENT_ALARM
+    assert tracker.update(
+        COLD_ALARM_DOOR, False, delay + 60, delay) == COLD_EVENT_RECOVERED
+    # Porta gia' chiusa: niente rientri duplicati.
+    assert tracker.update(COLD_ALARM_DOOR, False, delay + 120, delay) is None
+    # Nuovo episodio completo: allarme e rientro di nuovo.
+    assert tracker.update(COLD_ALARM_DOOR, True, 10000, delay) is None
+    assert tracker.update(
+        COLD_ALARM_DOOR, True, 10000 + delay, delay) == COLD_EVENT_ALARM
+    assert tracker.update(
+        COLD_ALARM_DOOR, False, 20000, delay) == COLD_EVENT_RECOVERED
+
+
+def test_cold_alarm_zero_delay_immediate():
+    tracker = ColdAlarmTracker()
+    assert tracker.update(
+        COLD_ALARM_DOOR, True, 100, 0) == COLD_EVENT_ALARM
+
+
+def test_cold_alarm_unknown_freezes_timer():
+    tracker = ColdAlarmTracker()
+    delay = 30 * 60
+    assert tracker.update(COLD_ALARM_TEMPERATURE, True, 0, delay) is None
+    # Sensore unavailable: non resetta, non rientra, non allarma.
+    assert tracker.update(COLD_ALARM_TEMPERATURE, None, 3600, delay) is None
+    assert tracker.update(
+        COLD_ALARM_TEMPERATURE, True, 3601, delay) == COLD_EVENT_ALARM
+    assert tracker.update(COLD_ALARM_TEMPERATURE, None, 3700, delay) is None
+    assert tracker.update(
+        COLD_ALARM_TEMPERATURE, False, 3800, delay) == COLD_EVENT_RECOVERED
+
+
+def test_cold_alarm_persistence_no_duplicate_after_restart():
+    tracker = ColdAlarmTracker()
+    delay = 30 * 60
+    tracker.update(COLD_ALARM_TEMPERATURE, True, 1000, delay)
+    # to_dict e' una copia: il coordinator lo usa per rilevare i
+    # cambiamenti da persistere.
+    snapshot = tracker.to_dict()
+    tracker.states[COLD_ALARM_TEMPERATURE]["notified"] = True
+    assert snapshot != tracker.to_dict()
+    tracker.states[COLD_ALARM_TEMPERATURE]["notified"] = False
+    # Riavvio HA a meta' ritardo: il timer non riparte da zero.
+    restored = ColdAlarmTracker.from_dict(tracker.to_dict())
+    assert restored.update(
+        COLD_ALARM_TEMPERATURE, True, 1000 + delay, delay) == COLD_EVENT_ALARM
+    # Riavvio dopo la notifica: niente duplicato, rientro ancora dovuto.
+    restored2 = ColdAlarmTracker.from_dict(restored.to_dict())
+    assert restored2.update(
+        COLD_ALARM_TEMPERATURE, True, 99999, delay) is None
+    assert restored2.update(
+        COLD_ALARM_TEMPERATURE, False, 100000, delay) == COLD_EVENT_RECOVERED
+
+
+def test_cold_alarm_kinds_independent_and_reset():
+    tracker = ColdAlarmTracker()
+    assert tracker.update(COLD_ALARM_DOOR, True, 0, 300) is None
+    assert tracker.update(COLD_ALARM_TEMPERATURE, True, 0, 1800) is None
+    assert tracker.update(COLD_ALARM_DOOR, True, 300, 300) == COLD_EVENT_ALARM
+    assert tracker.update(COLD_ALARM_TEMPERATURE, True, 300, 1800) is None
+    # Sensore porta rimosso/toggle spento: episodio dimenticato in
+    # silenzio, la temperatura resta tracciata.
+    tracker.reset(COLD_ALARM_DOOR)
+    assert tracker.update(COLD_ALARM_DOOR, False, 400, 300) is None
+    assert tracker.update(
+        COLD_ALARM_TEMPERATURE, True, 1800, 1800) == COLD_EVENT_ALARM
 
 
 if __name__ == "__main__":

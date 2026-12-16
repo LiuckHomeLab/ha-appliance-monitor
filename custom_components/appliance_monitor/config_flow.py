@@ -16,6 +16,9 @@ from .const import (
     CONF_DOOR_ENTITY,
     CONF_TEMPERATURE_ENTITY,
     CONF_TEMP_ALARM_C,
+    CONF_TEMP_ALARM_DELAY,
+    CONF_DOOR_ALARM_DELAY,
+    CONF_NOTIFY_COLD_ALARM,
     CONF_ENERGY_ENTITY,
     CONF_FINISH_DELAY,
     CONF_FINISH_ENTITY,
@@ -57,6 +60,7 @@ from .const import (
     CONF_TYPE,
     CONTROL_DOMAINS,
     INFO_DOMAINS,
+    DEFAULT_DOOR_ALARM_DELAY_MINUTES,
     DEFAULT_FINISH_DELAY_MINUTES,
     DEFAULT_MAINTENANCE_THRESHOLD,
     DEFAULT_MIN_CYCLE_MINUTES,
@@ -65,6 +69,8 @@ from .const import (
     DEFAULT_MAX_POWER_W,
     DEFAULT_OVER_MINUTES,
     DEFAULT_POWER_START_W,
+    DEFAULT_TEMP_ALARM_C,
+    DEFAULT_TEMP_ALARM_DELAY_MINUTES,
     DEFAULT_THRESHOLD_PCT,
     DEFAULT_UNDER_MINUTES,
     DEFAULT_CLIMATE_PRIORITY,
@@ -183,8 +189,27 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
             _optional(CONF_TEMPERATURE_ENTITY, defaults): _entity("sensor"),
             vol.Required(
                 CONF_TEMP_ALARM_C,
-                default=defaults.get(CONF_TEMP_ALARM_C, -12.0),
+                default=defaults.get(CONF_TEMP_ALARM_C, DEFAULT_TEMP_ALARM_C),
             ): _number(-30, 30, "°C"),
+            # Allarmi frigo/congelatore: notifica solo se la condizione
+            # persiste oltre il ritardo (niente falsi allarmi da
+            # apertura porta/sbrinamento). 0 = notifica immediata.
+            vol.Required(
+                CONF_TEMP_ALARM_DELAY,
+                default=defaults.get(
+                    CONF_TEMP_ALARM_DELAY, DEFAULT_TEMP_ALARM_DELAY_MINUTES
+                ),
+            ): _number(0, 1440, "min"),
+            vol.Required(
+                CONF_DOOR_ALARM_DELAY,
+                default=defaults.get(
+                    CONF_DOOR_ALARM_DELAY, DEFAULT_DOOR_ALARM_DELAY_MINUTES
+                ),
+            ): _number(0, 240, "min"),
+            vol.Required(
+                CONF_NOTIFY_COLD_ALARM,
+                default=defaults.get(CONF_NOTIFY_COLD_ALARM, True),
+            ): selector.BooleanSelector(),
             _optional(CONF_POWER_ENTITY, defaults): _entity("sensor"),
             _optional(CONF_RUNNING_VALUES, defaults): selector.TextSelector(),
             # Comandi (opzionali): button o switch. La lista libera di
@@ -380,7 +405,15 @@ class ApplianceMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data = _clean(user_input)
             if not any(
                 data.get(key)
-                for key in (CONF_RUNNING_ENTITY, CONF_STATE_ENTITY, CONF_POWER_ENTITY)
+                for key in (
+                    CONF_RUNNING_ENTITY,
+                    CONF_STATE_ENTITY,
+                    CONF_POWER_ENTITY,
+                    # Frigo/congelatore: bastano temperatura/porta,
+                    # anche senza presa smart.
+                    CONF_TEMPERATURE_ENTITY,
+                    CONF_DOOR_ENTITY,
+                )
             ):
                 errors["base"] = "no_source"
             else:

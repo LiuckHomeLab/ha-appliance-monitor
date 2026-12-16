@@ -46,7 +46,17 @@ l'energia del ciclo in corso e dell'ultimo ciclo. Il sensore porta
 | `button.<nome>_segna_svuotato` | reset `finished → off` |
 
 Tipi supportati: lavatrice, asciugatrice, lavastoviglie, forno,
-frigorifero, microonde, generico. Si aggiunge un elettrodomestico alla
+frigorifero, congelatore, microonde, generico. Frigo/congelatore si
+possono monitorare anche da sola presa smart (potenza con soglie
+avvio/fine) o dai soli sensori temperatura/porta: con sensore
+temperatura e soglia allarme (default -12 °C) la card mostra
+temperatura, porta, consumo e pill ALLARME/PORTA APERTA, e il backend
+notifica ⚠️ se la temperatura resta sopra soglia oltre il ritardo
+configurato (default 30 min, niente falsi allarmi da apertura
+porta/sbrinamento) o se la porta resta aperta troppo a lungo
+(default 5 min), con notifica ✅ di rientro. Una notifica per
+episodio, sul servizio notify configurato (eventi
+`appliance_monitor_cold_alarm` / `..._recovered` per le automazioni). Si aggiunge un elettrodomestico alla
 volta da **Impostazioni → Dispositivi e servizi → Aggiungi integrazione →
 Appliance Monitor**; ripeti per gli altri.
 
@@ -272,8 +282,18 @@ Sources are all optional and configurable, in priority order:
 
 With a **total energy (kWh)** sensor it computes current and last cycle
 energy. An optional door sensor auto-resets the "finished" state.
-Appliance types: washer, dryer, dishwasher, oven, fridge, microwave,
-generic. Add one appliance at a time via Settings → Devices & services.
+Appliance types: washer, dryer, dishwasher, oven, fridge, freezer,
+microwave, generic. Fridge/freezer can be monitored from a smart plug
+alone or from temperature/door sensors alone: with a temperature
+sensor and alarm threshold (default -12 °C) the card shows
+temperature, door, power and an ALARM/DOOR OPEN pill, and the backend
+sends a ⚠️ notification if the temperature stays above the threshold
+longer than the configured delay (default 30 min, no false alarms
+from door openings/defrost) or the door stays open too long (default
+5 min), plus a ✅ recovery notification. One notification per
+episode, via the configured notify service
+(`appliance_monitor_cold_alarm` / `..._recovered` events for
+automations). Add one appliance at a time via Settings → Devices & services.
 
 Included climate card: `custom:appliance-climate-card` with
 `entity: climate.<name>` (optional `title` and `info_entities`):
