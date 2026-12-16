@@ -862,10 +862,6 @@ class ApplianceClimateCard extends HTMLElement {
     // nei select (riquadro solo se il select non esiste).
     const powerSt=attrs.power_entity?this._hass.states[attrs.power_entity]:null;
     const metrics=[
-      cold&&!isNaN(temp)?this._metric(lang==="it"?"Temperatura":"Temperature",`${formatNumber(temp,lang)} °C`):"",
-      cold&&attrs.door_entity?this._metric(lang==="it"?"Porta":"Door",doorOpen?(lang==="it"?"Aperta":"Open"):(lang==="it"?"Chiusa":"Closed")):"",
-      cold&&powerSt&&!isNaN(Number(powerSt.state))?this._metric(lang==="it"?"Consumo":"Power",formatStateValue(powerSt.state,powerSt.attributes.unit_of_measurement,lang)):"",
-      cold&&attrs.temp_alarm_c!=null?this._metric(lang==="it"?"Soglia allarme":"Alarm threshold",`${formatNumber(attrs.temp_alarm_c,lang)} °C`):"",
       attrs.fan_mode!=null&&!((attrs.fan_modes||[]).length>1)
         ?this._metric(t.fan,t.fanModes[attrs.fan_mode]||attrs.fan_mode):"",
       attrs.swing_mode!=null&&!((attrs.swing_modes||[]).length>1)
