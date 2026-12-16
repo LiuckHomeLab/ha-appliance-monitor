@@ -6,7 +6,7 @@
  * Comandi/programmazione/progress/image dagli attributi del sensore. */
 const ICONS = { washer:"mdi:washing-machine", dryer:"mdi:tumble-dryer",
   dishwasher:"mdi:dishwasher", oven:"mdi:stove", fridge:"mdi:fridge",
-  microwave:"mdi:microwave", generic:"mdi:power-plug" };
+  microwave:"mdi:microwave", generic:"mdi:power-plug", climate:"mdi:snowflake" };
 const TEXT = {
   it:{off:"In attesa",running:"In funzione",paused:"In pausa",finished:"Finito, da svuotare",
     pillOff:"○ IN ATTESA",pillRun:"● IN FUNZIONE",pillPaused:"❚❚ IN PAUSA",pillFin:"✓ TERMINATO",
@@ -1103,9 +1103,13 @@ class ApplianceHomeCard extends HTMLElement {
         :(l.running?(l.remote_ok===false?t.running+" · "+t.noRemote:t.running)+liveTxt
           :(l.kind==="climate"?t.off:t.idle));
       const color=l.paused_by_load_manager?"#d97706":(l.running?"#16a34a":"var(--secondary-text-color)");
-      return `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--divider-color)">
-        <span>${l.kind==="climate"?"❄️ ":""}${esc(l.name)} <span style="color:var(--secondary-text-color);font-size:.85em">(${t.priority} ${esc(l.priority)})</span></span>
-        <span style="color:${color};font-weight:600">${esc(state)}</span></div>`;
+      const icon=l.icon||ICONS[l.appliance_type]||(l.kind==="climate"?ICONS.climate:ICONS.generic);
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--divider-color)">
+        <span style="display:flex;align-items:center;gap:8px;min-width:0">
+          <ha-icon icon="${esc(icon)}" style="--mdc-icon-size:20px;width:20px;height:20px;flex:0 0 20px;color:${color}"></ha-icon>
+          <span>${esc(l.name)} <span style="color:var(--secondary-text-color);font-size:.85em">(${t.priority} ${esc(l.priority)})</span></span>
+        </span>
+        <span style="color:${color};font-weight:600;text-align:right">${esc(state)}</span></div>`;
     }).join(""):`<div style="color:var(--secondary-text-color);padding:6px 0">${t.noLoads}</div>`;
     this.innerHTML=`<ha-card><div style="padding:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">

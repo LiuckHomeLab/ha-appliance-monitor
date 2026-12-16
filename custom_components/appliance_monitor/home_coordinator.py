@@ -51,6 +51,7 @@ from .const import (
     EVENT_LOAD_PAUSED,
     EVENT_LOAD_RESUMED,
     STATE_RUNNING,
+    TYPE_ICONS,
 )
 from .cycle import parse_float
 from .load import (
@@ -153,6 +154,10 @@ class HomeCoordinator:
                     current_draw_w=self._appliance_draw_w(
                         cfg.get(CONF_POWER_ENTITY)
                     ),
+                    appliance_type=coord.appliance_type,
+                    icon=TYPE_ICONS.get(
+                        coord.appliance_type, "mdi:power-plug"
+                    ),
                 )
             )
         result.extend(self._climate_candidates())
@@ -188,6 +193,8 @@ class HomeCoordinator:
                         slot["power_entity"]
                     ),
                     kind="climate",
+                    appliance_type="climate",
+                    icon=TYPE_ICONS["climate"],
                     entity_id=entity_id,
                     min_off_minutes=CLIMATE_MIN_OFF_MINUTES,
                     min_on_minutes=CLIMATE_MIN_ON_MINUTES,
@@ -252,6 +259,8 @@ class HomeCoordinator:
                     ),
                     "paused_at": info.paused_at if info else None,
                     "kind": c.kind,
+                    "appliance_type": c.appliance_type,
+                    "icon": c.icon,
                     "entity_id": c.entity_id,
                     "resume_below_w": (
                         round(self.manager.threshold_w - estimated)

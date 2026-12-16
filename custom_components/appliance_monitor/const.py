@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.4.21"
+VERSION = "0.4.22"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -74,6 +74,7 @@ TYPE_ICONS = {
     "fridge": "mdi:fridge",
     "microwave": "mdi:microwave",
     "generic": "mdi:power-plug",
+    "climate": "mdi:snowflake",
 }
 
 # Valori di stato testuale considerati "in funzione" (confronto in minuscolo,

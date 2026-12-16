@@ -38,6 +38,8 @@ class LoadCandidate:
     power_entity: str | None = None
     current_draw_w: float | None = None  # lettura sensore, gia' in W
     kind: str = "appliance"  # "appliance" | "climate"
+    appliance_type: str = "generic"  # washer/dryer/.../climate
+    icon: str = "mdi:power-plug"
     entity_id: str | None = None  # entita' climate, se kind climate
     # Protezione compressore climatizzatori (0 = nessun vincolo).
     min_off_minutes: float = 0.0
