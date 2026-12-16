@@ -10,7 +10,14 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 
-from .const import CONF_ENTRY_KIND, DOMAIN, ENTRY_KIND_HOME, VERSION
+from .climate_coordinator import ClimateCoordinator
+from .const import (
+    CONF_ENTRY_KIND,
+    DOMAIN,
+    ENTRY_KIND_CLIMATE,
+    ENTRY_KIND_HOME,
+    VERSION,
+)
 from .coordinator import ApplianceCoordinator
 from .home_coordinator import HomeCoordinator
 
@@ -45,6 +52,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     cfg = {**entry.data, **entry.options}
     if cfg.get(CONF_ENTRY_KIND) == ENTRY_KIND_HOME:
         coordinator = HomeCoordinator(hass, entry)
+    elif cfg.get(CONF_ENTRY_KIND) == ENTRY_KIND_CLIMATE:
+        coordinator = ClimateCoordinator(hass, entry)
     else:
         coordinator = ApplianceCoordinator(hass, entry)
     await coordinator.async_start()

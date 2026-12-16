@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.4.22"
+VERSION = "0.4.23"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -156,6 +156,8 @@ DEFAULT_MAINTENANCE_THRESHOLD = 0.0
 CONF_ENTRY_KIND = "entry_kind"
 ENTRY_KIND_APPLIANCE = "appliance"
 ENTRY_KIND_HOME = "home"
+ENTRY_KIND_CLIMATE = "climate"
+CONF_CLIMATE_ENTITY = "climate_entity"
 CONF_LOAD_PAUSABLE = "load_pausable"
 CONF_LOAD_PRIORITY = "load_priority"
 CONF_TYPICAL_POWER_W = "typical_power_w"
@@ -172,9 +174,10 @@ DEFAULT_UNDER_MINUTES = 5.0
 EVENT_LOAD_PAUSED = "appliance_monitor_load_paused"
 EVENT_LOAD_RESUMED = "appliance_monitor_load_resumed"
 
-# Climatizzatori come carichi gestiti (v0.4.21): slot nelle opzioni
-# della voce Casa. Opt-in: senza entita' configurata nessuno slot e'
-# attivo. Le zone riscaldamento a gas non sono incluse di default.
+# Climatizzatori come dispositivi propri (v0.4.23): una config entry
+# per climatizzatore, come gli elettrodomestici. Gli slot nelle
+# opzioni Casa (v0.4.21) restano solo come sorgente di migrazione:
+# al setup vengono importati come entry clima e poi ignorati.
 MAX_CLIMATE_LOADS = 4
 DEFAULT_CLIMATE_PRIORITY = 30
 DEFAULT_CLIMATE_TYPICAL_POWER_W = 1200.0

@@ -108,3 +108,18 @@ def test_climate_slot_clear_removes_it():
     merged = {**entry_data, **saved}
     assert merged["climate_1_entity"] is None
     assert merged["climate_1_power_entity"] is None
+
+
+def test_climate_entry_power_entity_clear():
+    # Entry climatizzatore: svuotare il sensore consumo nelle opzioni
+    # lo cancella davvero (niente riemersione da entry.data).
+    entry_data = {"name": "Clima piano terra",
+                  "climate_entity": "climate.clima_piano_terra",
+                  "power_entity": "sensor.clima_potenza"}
+    saved = build_options(
+        {"name": "Clima piano terra",
+         "climate_entity": "climate.clima_piano_terra"},
+        ("power_entity",))
+    merged = {**entry_data, **saved}
+    assert merged["power_entity"] is None
+    assert merged["climate_entity"] == "climate.clima_piano_terra"

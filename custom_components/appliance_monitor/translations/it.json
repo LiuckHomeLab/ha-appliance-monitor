@@ -40,16 +40,21 @@
           "typical_power_w": "Potenza tipica W (opzionale, stima ripresa solo se manca il sensore consumo)"
         }
       },
-      "user": {
-        "title": "Appliance Monitor",
-        "menu_options": {
-          "appliance": "Elettrodomestico",
-          "home": "Casa (gestione carichi)"
+      "climate": {
+        "title": "Aggiungi climatizzatore",
+        "description": "Il climatizzatore diventa un dispositivo proprio, come un elettrodomestico, e un carico gestito della voce Casa: sopra soglia viene spento salvando modo/temperatura/preset/ventola/swing, poi ripristinato. Protezione compressore: ripresa non prima di 3 minuti, nuova pausa non prima di 5 minuti dalla ripresa.",
+        "data": {
+          "name": "Nome",
+          "climate_entity": "Entità climatizzatore",
+          "load_pausable": "Abilitato alla pausa automatica",
+          "load_priority": "Priorità (1 = più importante)",
+          "typical_power_w": "Potenza tipica W (stima se manca il sensore)",
+          "power_entity": "Sensore consumo istantaneo W/kW (opzionale)"
         }
       },
       "home": {
         "title": "Casa — gestione carichi",
-        "description": "Pausa automatica di elettrodomestici pausabili e climatizzatori configurati quando la potenza totale casa supera la soglia. Sensore potenza opzionale (per test va bene un sensore simulato).",
+        "description": "Mette in pausa automaticamente elettrodomestici pausabili e climatizzatori (configurati come voci proprie) quando la potenza totale casa supera la soglia. Sensore potenza opzionale (per i test va bene un sensore simulato).",
         "data": {
           "name": "Nome",
           "home_power_entity": "Sensore potenza totale casa W/kW (opzionale)",
@@ -57,27 +62,15 @@
           "threshold_pct": "Soglia intervento (% della massima)",
           "over_minutes": "Minuti sopra soglia prima della pausa",
           "under_minutes": "Minuti sotto soglia prima della ripresa",
-          "notify_service": "Servizio notify (es. notify.famiglia)",
-          "climate_1_entity": "Climatizzatore 1 (opzionale, carico gestito)",
-          "climate_1_enabled": "Climatizzatore 1 abilitato alla pausa automatica",
-          "climate_1_priority": "Climatizzatore 1 priorità (1 = più importante)",
-          "climate_1_typical_power_w": "Climatizzatore 1 potenza tipica W (stima se manca sensore)",
-          "climate_1_power_entity": "Climatizzatore 1 sensore consumo istantaneo W/kW (opzionale)",
-          "climate_2_entity": "Climatizzatore 2 (opzionale, carico gestito)",
-          "climate_2_enabled": "Climatizzatore 2 abilitato alla pausa automatica",
-          "climate_2_priority": "Climatizzatore 2 priorità (1 = più importante)",
-          "climate_2_typical_power_w": "Climatizzatore 2 potenza tipica W (stima se manca sensore)",
-          "climate_2_power_entity": "Climatizzatore 2 sensore consumo istantaneo W/kW (opzionale)",
-          "climate_3_entity": "Climatizzatore 3 (opzionale, carico gestito)",
-          "climate_3_enabled": "Climatizzatore 3 abilitato alla pausa automatica",
-          "climate_3_priority": "Climatizzatore 3 priorità (1 = più importante)",
-          "climate_3_typical_power_w": "Climatizzatore 3 potenza tipica W (stima se manca sensore)",
-          "climate_3_power_entity": "Climatizzatore 3 sensore consumo istantaneo W/kW (opzionale)",
-          "climate_4_entity": "Climatizzatore 4 (opzionale, carico gestito)",
-          "climate_4_enabled": "Climatizzatore 4 abilitato alla pausa automatica",
-          "climate_4_priority": "Climatizzatore 4 priorità (1 = più importante)",
-          "climate_4_typical_power_w": "Climatizzatore 4 potenza tipica W (stima se manca sensore)",
-          "climate_4_power_entity": "Climatizzatore 4 sensore consumo istantaneo W/kW (opzionale)"
+          "notify_service": "Servizio notify (es. notify.famiglia)"
+        }
+      },
+      "user": {
+        "title": "Appliance Monitor",
+        "menu_options": {
+          "appliance": "Elettrodomestico",
+          "climate": "Climatizzatore (carico gestito)",
+          "home": "Casa (gestione carichi)"
         }
       }
     },
@@ -85,7 +78,8 @@
       "no_source": "Scegli almeno una sorgente: sensore 'in esecuzione', stato testuale o potenza."
     },
     "abort": {
-      "home_exists": "Esiste gia una voce Casa."
+      "home_exists": "Esiste gia una voce Casa.",
+      "climate_exists": "Questo climatizzatore è già configurato."
     }
   },
   "options": {
@@ -102,7 +96,7 @@
           "progress_entity": "Sensore avanzamento percentuale 0-100 (opzionale, anello nella card)",
           "image_url": "Immagine elettrodomestico personalizzata (opzionale, es. /local/lavatrice.png o URL; vuoto = illustrazione integrata)",
           "door_entity": "Sensore porta (opzionale, reset automatico)",
-          "power_entity": "Sensore consumo istantaneo W/kW (opzionale, rilevamento ciclo + gestione carichi)",
+          "power_entity": "Sensore consumo istantaneo W/kW (opzionale)",
           "running_values": "Valori di stato 'in funzione' (separati da virgola, vuoto = predefiniti)",
           "start_entity": "Entità comando avvio (button/switch, opzionale)",
           "pause_entity": "Entità comando pausa (button/switch, opzionale)",
@@ -123,34 +117,15 @@
           "maintenance_entities": "Sensori manutenzione / machine care (lista libera, opzionale: pulizia cestello, cura lavastoviglie...)",
           "maintenance_threshold": "Soglia countdown manutenzione (cicli rimanenti, allarme a soglia o sotto)",
           "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)",
-          "load_pausable": "Pausabile da gestione carichi",
-          "load_priority": "Priorita gestione carichi (1 = piu importante, si pausa per ultimo)",
-          "typical_power_w": "Potenza tipica W (opzionale, stima ripresa solo se manca il sensore consumo)",
+          "load_pausable": "Abilitato alla pausa automatica",
+          "load_priority": "Priorità (1 = più importante)",
+          "typical_power_w": "Potenza tipica W (stima se manca il sensore)",
           "home_power_entity": "Sensore potenza totale casa W/kW (opzionale)",
           "max_power_w": "Potenza massima contatore (W, es. 3000/4500/6000)",
           "threshold_pct": "Soglia intervento (% della massima)",
           "over_minutes": "Minuti sopra soglia prima della pausa",
           "under_minutes": "Minuti sotto soglia prima della ripresa",
-          "climate_1_entity": "Climatizzatore 1 (opzionale, carico gestito)",
-          "climate_1_enabled": "Climatizzatore 1 abilitato alla pausa automatica",
-          "climate_1_priority": "Climatizzatore 1 priorità (1 = più importante)",
-          "climate_1_typical_power_w": "Climatizzatore 1 potenza tipica W (stima se manca sensore)",
-          "climate_1_power_entity": "Climatizzatore 1 sensore consumo istantaneo W/kW (opzionale)",
-          "climate_2_entity": "Climatizzatore 2 (opzionale, carico gestito)",
-          "climate_2_enabled": "Climatizzatore 2 abilitato alla pausa automatica",
-          "climate_2_priority": "Climatizzatore 2 priorità (1 = più importante)",
-          "climate_2_typical_power_w": "Climatizzatore 2 potenza tipica W (stima se manca sensore)",
-          "climate_2_power_entity": "Climatizzatore 2 sensore consumo istantaneo W/kW (opzionale)",
-          "climate_3_entity": "Climatizzatore 3 (opzionale, carico gestito)",
-          "climate_3_enabled": "Climatizzatore 3 abilitato alla pausa automatica",
-          "climate_3_priority": "Climatizzatore 3 priorità (1 = più importante)",
-          "climate_3_typical_power_w": "Climatizzatore 3 potenza tipica W (stima se manca sensore)",
-          "climate_3_power_entity": "Climatizzatore 3 sensore consumo istantaneo W/kW (opzionale)",
-          "climate_4_entity": "Climatizzatore 4 (opzionale, carico gestito)",
-          "climate_4_enabled": "Climatizzatore 4 abilitato alla pausa automatica",
-          "climate_4_priority": "Climatizzatore 4 priorità (1 = più importante)",
-          "climate_4_typical_power_w": "Climatizzatore 4 potenza tipica W (stima se manca sensore)",
-          "climate_4_power_entity": "Climatizzatore 4 sensore consumo istantaneo W/kW (opzionale)"
+          "climate_entity": "Entità climatizzatore"
         }
       }
     }
@@ -204,6 +179,9 @@
           "over_threshold": "Sopra soglia",
           "paused": "Carichi in pausa"
         }
+      },
+      "power": {
+        "name": "Potenza"
       }
     },
     "binary_sensor": {

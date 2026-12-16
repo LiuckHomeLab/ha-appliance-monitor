@@ -341,14 +341,21 @@ altrimenti si stima dalla potenza tipica configurata o dal calo di
 potenza casa dopo la pausa. Eventi bus:
 `appliance_monitor_load_paused` / `appliance_monitor_load_resumed`.
 
-**Climatizzatori** (v0.4.21, opt-in): nelle opzioni della voce Casa
-fino a 4 slot clima (entità climate, abilitazione, priorità,
-potenza tipica default 1200 W, sensore consumo opzionale). In pausa
-automatica il clima viene spento salvando modo/temperatura/preset/
-ventola/swing e alla ripresa viene ripristinato; riaccenderlo a
-mano lo toglie dalla gestione. Protezione compressore: ripresa non
-prima di 3 minuti, nuova pausa non prima di 5 minuti dalla ripresa.
-Svuotare l'entità di uno slot lo rimuove.
+**Climatizzatori** (v0.4.23, opt-in): ogni climatizzatore è una
+voce propria dell'integrazione (menu «Climatizzatore»), come gli
+elettrodomestici: dispositivo dedicato con sensore stato
+(`sensor.<nome>_stato`: spento/in funzione/in pausa gestione
+carichi), binary in funzione e, se configurato, sensore potenza.
+Nella voce si impostano entità climate, abilitazione alla pausa
+automatica, priorità, potenza tipica (default 1200 W) e sensore
+consumo opzionale. In pausa automatica il clima viene spento
+salvando modo/temperatura/preset/ventola/swing e alla ripresa viene
+ripristinato; riaccenderlo a mano lo toglie dalla gestione.
+Protezione compressore: ripresa non prima di 3 minuti, nuova pausa
+non prima di 5 minuti dalla ripresa. Gli slot clima nelle opzioni
+Casa delle versioni precedenti vengono migrati automaticamente a
+voci proprie al primo avvio (priorità/potenza/sensore conservati,
+slot disabilitato = pausa automatica disabilitata) e poi azzerati.
 
 Entità Casa: `sensor.casa_potenza_casa` (W, con attributi limite,
 soglia e stato carichi), `sensor.casa_gestione_carichi`

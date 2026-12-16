@@ -15,7 +15,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
+    CONF_CLIMATE_ENTITY,
     CONF_FINISH_ENTITY,
+    CONF_LOAD_PRIORITY,
+    CONF_POWER_ENTITY,
+    CONF_TYPICAL_POWER_W,
     DOMAIN,
     STATE_FINISHED,
     STATE_OFF,
@@ -34,6 +38,12 @@ async def async_setup_entry(
         async_add_entities(
             [HomePowerSensor(coordinator), HomeLoadStateSensor(coordinator)]
         )
+        return
+    if getattr(coordinator, "is_climate", False):
+        climate_entities: list[SensorEntity] = [ClimateStateSensor(coordinator)]
+        if coordinator.power_entity:
+            climate_entities.append(ClimatePowerSensor(coordinator))
+        async_add_entities(climate_entities)
         return
     entities: list[SensorEntity] = [
         ApplianceStateSensor(coordinator),
@@ -169,6 +179,52 @@ class ApplianceFinishSensor(ApplianceEntity, SensorEntity):
             return None
         return state.state
 
+
+
+class ClimateStateSensor(ApplianceEntity, SensorEntity):
+    """Stato clima: off / running / paused (gestione carichi)."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [STATE_OFF, STATE_RUNNING, STATE_PAUSED]
+    _attr_icon = "mdi:snowflake"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "state", "stato")
+
+    @property
+    def native_value(self) -> str:
+        return self.coordinator.state_value
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        cfg = self.coordinator.cfg
+        return {
+            "appliance_type": "climate",
+            "appliance_name": self.coordinator.name,
+            "climate_entity": cfg.get(CONF_CLIMATE_ENTITY),
+            "hvac_mode": self.coordinator.hvac_mode,
+            "paused_by_load_manager": self.coordinator.paused_by_load_manager,
+            "priority": cfg.get(CONF_LOAD_PRIORITY),
+            "typical_power_w": cfg.get(CONF_TYPICAL_POWER_W),
+            "power_entity": cfg.get(CONF_POWER_ENTITY),
+            "current_draw_w": self.coordinator.current_draw_w,
+        }
+
+
+class ClimatePowerSensor(ApplianceEntity, SensorEntity):
+    """Consumo istantaneo clima (passthrough, normalizzato in W)."""
+
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:snowflake"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "power", "potenza")
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.current_draw_w
 
 
 class HomePowerSensor(ApplianceEntity, SensorEntity):

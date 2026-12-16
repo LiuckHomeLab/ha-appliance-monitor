@@ -386,3 +386,67 @@ def test_climate_paused_state_persistence():
     assert restored.paused_info[cid].saved_state["hvac_mode"] == "heat"
     assert restored.paused_info[cid].saved_state["temperature"] == 21
     assert restored._resumed_at == {"altro": 99}
+
+
+def test_climate_entry_config():
+    cfg = {"climate_entity": "climate.clima_piano_terra",
+           "load_priority": 20, "typical_power_w": 1200,
+           "power_entity": "sensor.clima_potenza", "load_pausable": True}
+    c = load.climate_entry_config(cfg, "entry123", "Clima piano terra")
+    assert c["entry_id"] == "entry123"  # chiave = entry propria, non slot
+    assert c["entity_id"] == "climate.clima_piano_terra"
+    assert c["priority"] == 20 and c["pausable"] is True
+    # Default e disabilitato: resta visibile ma non pausabile.
+    c2 = load.climate_entry_config(
+        {"climate_entity": "climate.x", "load_pausable": False}, "e2", "X")
+    assert c2["priority"] == 30 and c2["typical_power_w"] == 1200.0
+    assert c2["pausable"] is False and c2["power_entity"] is None
+    assert load.climate_entry_config({}, "e3", "Senza") is None
+    assert load.climate_entry_config(
+        {"climate_entity": None}, "e3", "Svuotato") is None
+
+
+def test_climate_migration_plan_and_duplicate_suppression():
+    casa = {
+        "climate_1_entity": "climate.clima_piano_terra",
+        "climate_1_enabled": True, "climate_1_priority": 20,
+        "climate_1_typical_power_w": 1200,
+        "climate_2_entity": "climate.clima_primo_piano",
+        "climate_2_enabled": False, "climate_2_priority": 25,
+        "climate_2_typical_power_w": 1200,
+        "climate_2_power_entity": "sensor.clima_pp_potenza",
+        "climate_3_entity": None,
+    }
+    # Nessuna entry clima: entrambi gli slot da importare, lo slot
+    # disabilitato diventa pausable=False (scelta non persa).
+    plan = load.climate_migration_plan(casa, set())
+    assert [p["entity_id"] for p in plan] == [
+        "climate.clima_piano_terra", "climate.clima_primo_piano"]
+    assert plan[0]["pausable"] is True and plan[0]["priority"] == 20
+    assert plan[1]["pausable"] is False
+    assert plan[1]["power_entity"] == "sensor.clima_pp_potenza"
+    # Entry gia' esistente per piano terra: niente doppione.
+    plan2 = load.climate_migration_plan(
+        casa, {"climate.clima_piano_terra"})
+    assert [p["entity_id"] for p in plan2] == ["climate.clima_primo_piano"]
+    # Slot legacy onorati solo se senza entry propria.
+    slots = load.build_climate_load_configs(
+        casa, exclude_entity_ids={"climate.clima_piano_terra"})
+    assert slots == []  # primo piano disabilitato, piano terra escluso
+    slots = load.build_climate_load_configs(casa)
+    assert [s["entity_id"] for s in slots] == ["climate.clima_piano_terra"]
+
+
+def test_climate_paused_remap_legacy_key():
+    m = manager()
+    old = "climate:climate.clima_piano_terra"
+    m.paused = {old: {"estimated_draw_w": 1200, "paused_at": 5,
+                      "saved_state": {"hvac_mode": "heat",
+                                      "temperature": 21}}}
+    m._resumed_at = {old: 1}
+    assert m.remap_paused({old: "entry123"}) is True
+    assert m.paused == {"entry123"}
+    assert m.paused_info["entry123"].saved_state["temperature"] == 21
+    assert m._resumed_at == {"entry123": 1}
+    # Idempotente / nessun conflitto se nuova chiave gia' presente.
+    assert m.remap_paused({old: "entry123"}) is False

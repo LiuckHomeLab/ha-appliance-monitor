@@ -22,6 +22,9 @@ async def async_setup_entry(
     if getattr(coordinator, "is_home", False):
         async_add_entities([HomeOverThresholdBinarySensor(coordinator)])
         return
+    if getattr(coordinator, "is_climate", False):
+        async_add_entities([ClimateRunningBinarySensor(coordinator)])
+        return
     async_add_entities([ApplianceRunningBinarySensor(coordinator)])
 
 
@@ -35,6 +38,18 @@ class ApplianceRunningBinarySensor(ApplianceEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         return self.coordinator.tracker.state in (STATE_RUNNING, STATE_PAUSED)
 
+
+
+class ClimateRunningBinarySensor(ApplianceEntity, BinarySensorEntity):
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_icon = "mdi:snowflake"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "running", "in_funzione")
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.state_value in (STATE_RUNNING, STATE_PAUSED)
 
 
 class HomeOverThresholdBinarySensor(ApplianceEntity, BinarySensorEntity):

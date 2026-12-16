@@ -321,6 +321,23 @@ class LoadManager:
                     info.estimated_draw_w = drop
                     info.estimate_source = "drop"
 
+    def remap_paused(self, mapping: dict[str, str]) -> bool:
+        """Rinomina chiavi pausati (slot clima -> entry clima).
+
+        Usata nella migrazione v0.4.23: un clima in pausa automatica
+        con chiave legacy "climate:<entity>" deve restare riprendibile
+        sotto il nuovo entry_id, con stima e stato salvato intatti.
+        """
+        changed = False
+        for old, new in mapping.items():
+            if old in self._paused and new not in self._paused:
+                self._paused[new] = self._paused.pop(old)
+                changed = True
+            if old in self._resumed_at and new not in self._resumed_at:
+                self._resumed_at[new] = self._resumed_at.pop(old)
+                changed = True
+        return changed
+
     def forget_missing(self, known_entry_ids: set[str]) -> None:
         """Dimentica pausati rimossi/riconfigurati."""
         self._paused = {
@@ -385,17 +402,66 @@ class LoadManager:
 
 # -- Climatizzatori come carichi (logica pura) ------------------------
 
-def build_climate_load_configs(cfg: dict, max_slots: int = 4) -> list[dict]:
+def climate_entry_config(cfg: dict, entry_id: str, name: str) -> dict | None:
+    """Config carico da una entry climatizzatore (v0.4.23).
+
+    None se manca l'entita' climate. pausable=False resta in lista
+    (visibile in card) ma non viene mai pausato automaticamente.
+    """
+    entity_id = cfg.get("climate_entity") or None
+    if not entity_id:
+        return None
+    priority = cfg.get("load_priority")
+    typical = cfg.get("typical_power_w")
+    return {
+        "entry_id": entry_id,
+        "entity_id": entity_id,
+        "name": name,
+        "priority": int(priority) if priority else 30,
+        "typical_power_w": float(typical) if typical else 1200.0,
+        "power_entity": cfg.get("power_entity") or None,
+        "pausable": cfg.get("load_pausable") is not False,
+    }
+
+
+def climate_migration_plan(cfg: dict, existing_entity_ids, max_slots: int = 4) -> list[dict]:
+    """Slot Casa (v0.4.21) da importare come entry clima.
+
+    Esclude gli slot la cui entita' ha gia' una entry clima propria
+    (soppressione duplicati) e quelli disabilitati/svuotati: uno slot
+    disabilitato viene importato con pausable=False, cosi' la scelta
+    dell'utente non si perde nella migrazione.
+    """
+    existing = set(existing_entity_ids or [])
+    plan = []
+    for index in range(1, max_slots + 1):
+        entity_id = cfg.get(f"climate_{index}_entity") or None
+        if not entity_id or entity_id in existing:
+            continue
+        priority = cfg.get(f"climate_{index}_priority")
+        typical = cfg.get(f"climate_{index}_typical_power_w")
+        plan.append({
+            "entity_id": entity_id,
+            "priority": int(priority) if priority else 30,
+            "typical_power_w": float(typical) if typical else 1200.0,
+            "power_entity": cfg.get(f"climate_{index}_power_entity") or None,
+            "pausable": cfg.get(f"climate_{index}_enabled") is not False,
+        })
+    return plan
+
+
+def build_climate_load_configs(cfg: dict, max_slots: int = 4, exclude_entity_ids=None) -> list[dict]:
     """Slot climatizzatori attivi dalla config della voce Casa.
 
     Uno slot e' attivo solo con entita' climate impostata e enabled
     non falso. Svuotare l'entita' nelle opzioni rimuove lo slot
     (il valore salvato diventa None e qui viene scartato).
     """
+    exclude = set(exclude_entity_ids or [])
     result = []
     for index in range(1, max_slots + 1):
         entity_id = cfg.get(f"climate_{index}_entity") or None
-        if not entity_id:
+        if not entity_id or entity_id in exclude:
             continue
         if cfg.get(f"climate_{index}_enabled") is False:
             continue

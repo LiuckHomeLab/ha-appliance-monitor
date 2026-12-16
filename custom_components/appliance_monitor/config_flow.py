@@ -32,6 +32,7 @@ from .const import (
     CONF_POWER_END,
     CONF_POWER_ENTITY,
     CONF_IMAGE_URL,
+    CONF_CLIMATE_ENTITY,
     CONF_ENTRY_KIND,
     CONF_HOME_POWER_ENTITY,
     CONF_INFO_ENTITIES,
@@ -70,6 +71,7 @@ from .const import (
     climate_slot_keys,
     DOMAIN,
     ENTRY_KIND_APPLIANCE,
+    ENTRY_KIND_CLIMATE,
     ENTRY_KIND_HOME,
 )
 from .options import build_options
@@ -98,6 +100,10 @@ APPLIANCE_OPTIONAL_KEYS = (
     CONF_MAINTENANCE_ENTITIES,
     CONF_MAINTENANCE_ALARM_VALUES,
     CONF_TYPICAL_POWER_W,
+)
+
+CLIMATE_OPTIONAL_KEYS = (
+    CONF_POWER_ENTITY,
 )
 
 HOME_OPTIONAL_KEYS = (
@@ -275,7 +281,7 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
 
 
 def build_home_schema(defaults: dict[str, Any]) -> vol.Schema:
-    """Schema voce Casa: gestione carichi + slot climatizzatori."""
+    """Schema voce Casa: gestione carichi."""
     schema: dict[Any, Any] = {
             vol.Required(
                 CONF_NAME, default=defaults.get(CONF_NAME, "Casa")
@@ -299,27 +305,43 @@ def build_home_schema(defaults: dict[str, Any]) -> vol.Schema:
             ): _number(0, 120, "min"),
             _optional(CONF_NOTIFY_SERVICE, defaults): selector.TextSelector(),
     }
-    # Climatizzatori come carichi gestiti (opt-in): fino a
-    # MAX_CLIMATE_LOADS slot. Slot attivo solo con entita' impostata
-    # e abilitato; svuotare l'entita' rimuove lo slot.
-    for index in range(1, MAX_CLIMATE_LOADS + 1):
-        keys = climate_slot_keys(index)
-        schema[_optional(keys["entity"], defaults)] = _entity("climate")
-        schema[vol.Required(
-            keys["enabled"], default=defaults.get(keys["enabled"], True)
-        )] = selector.BooleanSelector()
-        schema[vol.Required(
-            keys["priority"],
-            default=defaults.get(keys["priority"], DEFAULT_CLIMATE_PRIORITY),
-        )] = _number(1, 999, "")
-        schema[vol.Required(
-            keys["typical_power_w"],
-            default=defaults.get(
-                keys["typical_power_w"], DEFAULT_CLIMATE_TYPICAL_POWER_W
-            ),
-        )] = _number(0, 10000, "W")
-        schema[_optional(keys["power_entity"], defaults)] = _entity("sensor")
+    # Dal v0.4.23 i climatizzatori sono entry proprie, non slot Casa:
+    # gli eventuali slot legacy vengono importati al setup e qui non
+    # compaiono piu' (salvare le opzioni li azzera, vedi
+    # HOME_OPTIONAL_KEYS).
     return vol.Schema(schema)
+
+
+def build_climate_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Schema climatizzatore: dispositivo proprio, carico gestito."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_NAME, default=defaults.get(CONF_NAME, "")
+            ): selector.TextSelector(),
+            vol.Required(
+                CONF_CLIMATE_ENTITY,
+                default=defaults.get(CONF_CLIMATE_ENTITY, ""),
+            ): _entity("climate"),
+            vol.Required(
+                CONF_LOAD_PAUSABLE,
+                default=defaults.get(CONF_LOAD_PAUSABLE, True),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_LOAD_PRIORITY,
+                default=defaults.get(
+                    CONF_LOAD_PRIORITY, DEFAULT_CLIMATE_PRIORITY
+                ),
+            ): _number(1, 999, ""),
+            vol.Required(
+                CONF_TYPICAL_POWER_W,
+                default=defaults.get(
+                    CONF_TYPICAL_POWER_W, DEFAULT_CLIMATE_TYPICAL_POWER_W
+                ),
+            ): _number(0, 10000, "W"),
+            _optional(CONF_POWER_ENTITY, defaults): _entity("sensor"),
+        }
+    )
 
 
 def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
@@ -339,7 +361,7 @@ class ApplianceMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         return self.async_show_menu(
-            step_id="user", menu_options=["appliance", "home"]
+            step_id="user", menu_options=["appliance", "climate", "home"]
         )
 
     async def async_step_appliance(
@@ -362,6 +384,44 @@ class ApplianceMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="appliance",
             data_schema=build_schema(user_input or {}),
             errors=errors,
+        )
+
+    async def async_step_climate(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        if user_input is not None:
+            data = _clean(user_input)
+            entity_id = data.get(CONF_CLIMATE_ENTITY)
+            if entity_id:
+                await self.async_set_unique_id(f"climate:{entity_id}")
+                self._abort_if_unique_id_configured()
+            data[CONF_ENTRY_KIND] = ENTRY_KIND_CLIMATE
+            return self.async_create_entry(title=data[CONF_NAME], data=data)
+        return self.async_show_form(
+            step_id="climate", data_schema=build_climate_schema({})
+        )
+
+    async def async_step_import(
+        self, import_data: dict[str, Any]
+    ) -> FlowResult:
+        """Migrazione slot Casa v0.4.21 -> entry climatizzatore."""
+        data = _clean(dict(import_data))
+        entity_id = data.get(CONF_CLIMATE_ENTITY)
+        if not entity_id:
+            return self.async_abort(reason="climate_exists")
+        await self.async_set_unique_id(f"climate:{entity_id}")
+        self._abort_if_unique_id_configured()
+        # Doppione anche senza unique_id (entry creata a mano prima).
+        for entry in self._async_current_entries():
+            cfg = {**entry.data, **entry.options}
+            if (
+                cfg.get(CONF_ENTRY_KIND) == ENTRY_KIND_CLIMATE
+                and cfg.get(CONF_CLIMATE_ENTITY) == entity_id
+            ):
+                return self.async_abort(reason="climate_exists")
+        data[CONF_ENTRY_KIND] = ENTRY_KIND_CLIMATE
+        return self.async_create_entry(
+            title=data.get(CONF_NAME) or entity_id, data=data
         )
 
     async def async_step_home(
@@ -397,18 +457,24 @@ class ApplianceMonitorOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         if user_input is not None:
             merged = {**self._entry.data, **self._entry.options}
+            kind = merged.get(CONF_ENTRY_KIND)
             optional_keys = (
                 HOME_OPTIONAL_KEYS
-                if merged.get(CONF_ENTRY_KIND) == ENTRY_KIND_HOME
+                if kind == ENTRY_KIND_HOME
+                else CLIMATE_OPTIONAL_KEYS
+                if kind == ENTRY_KIND_CLIMATE
                 else APPLIANCE_OPTIONAL_KEYS
             )
             return self.async_create_entry(
                 title="", data=build_options(user_input, optional_keys)
             )
         defaults = {**self._entry.data, **self._entry.options}
+        kind = defaults.get(CONF_ENTRY_KIND)
         schema = (
             build_home_schema(defaults)
-            if defaults.get(CONF_ENTRY_KIND) == ENTRY_KIND_HOME
+            if kind == ENTRY_KIND_HOME
+            else build_climate_schema(defaults)
+            if kind == ENTRY_KIND_CLIMATE
             else build_schema(defaults)
         )
         return self.async_show_form(step_id="init", data_schema=schema)

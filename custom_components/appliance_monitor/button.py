@@ -16,7 +16,9 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    if getattr(coordinator, "is_home", False):
+    if getattr(coordinator, "is_home", False) or getattr(
+        coordinator, "is_climate", False
+    ):
         return
     async_add_entities([ApplianceMarkEmptiedButton(coordinator)])
 

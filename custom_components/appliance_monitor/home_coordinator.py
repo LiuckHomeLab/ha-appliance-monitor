@@ -13,7 +13,7 @@ import logging
 from collections.abc import Callable
 from datetime import timedelta
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -23,6 +23,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_CLIMATE_ENTITY,
     CONF_ENTRY_KIND,
     CONF_HOME_POWER_ENTITY,
     CONF_LOAD_PAUSABLE,
@@ -47,6 +48,7 @@ from .const import (
     DEFAULT_THRESHOLD_PCT,
     DEFAULT_UNDER_MINUTES,
     DOMAIN,
+    ENTRY_KIND_CLIMATE,
     ENTRY_KIND_HOME,
     EVENT_LOAD_PAUSED,
     EVENT_LOAD_RESUMED,
@@ -59,6 +61,8 @@ from .load import (
     LoadCandidate,
     LoadManager,
     build_climate_load_configs,
+    climate_entry_config,
+    climate_migration_plan,
     climate_restore_calls,
     climate_saved_state,
     is_climate_running,
@@ -122,7 +126,26 @@ class HomeCoordinator:
             coord
             for coord in self.hass.data.get(DOMAIN, {}).values()
             if not getattr(coord, "is_home", False)
+            and not getattr(coord, "is_climate", False)
         ]
+
+    def _climates(self) -> list:
+        return [
+            coord
+            for coord in self.hass.data.get(DOMAIN, {}).values()
+            if getattr(coord, "is_climate", False)
+        ]
+
+    def _climate_entry_entity_ids(self) -> set[str]:
+        """Entita' climate con entry propria (anche non ancora caricata)."""
+        result = set()
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            cfg = {**entry.data, **entry.options}
+            if cfg.get(CONF_ENTRY_KIND) == ENTRY_KIND_CLIMATE and cfg.get(
+                CONF_CLIMATE_ENTITY
+            ):
+                result.add(cfg[CONF_CLIMATE_ENTITY])
+        return result
 
     def candidates(self) -> list[LoadCandidate]:
         result = []
@@ -164,15 +187,32 @@ class HomeCoordinator:
         return result
 
     def _climate_candidates(self) -> list[LoadCandidate]:
-        """Climatizzatori configurati negli slot della voce Casa."""
+        """Climatizzatori: entry proprie + slot legacy non migrati.
+
+        Uno slot la cui entita' ha gia' una entry clima viene ignorato
+        (niente duplicati durante/dopo la migrazione v0.4.23).
+        """
         result = []
-        for slot in build_climate_load_configs(self.cfg, MAX_CLIMATE_LOADS):
+        configs = []
+        for coord in self._climates():
+            cfg = climate_entry_config(
+                coord.cfg, coord.entry.entry_id, coord.name
+            )
+            if cfg:
+                configs.append(cfg)
+        for slot in build_climate_load_configs(
+            self.cfg, MAX_CLIMATE_LOADS,
+            exclude_entity_ids=self._climate_entry_entity_ids(),
+        ):
+            slot = {**slot, "name": None, "pausable": True}
+            configs.append(slot)
+        for slot in configs:
             entity_id = slot["entity_id"]
             state = self.hass.states.get(entity_id)
             available = state is not None and state.state not in (
                 "unavailable", "unknown",
             )
-            name = (
+            name = slot.get("name") or (
                 state.attributes.get("friendly_name")
                 if state is not None
                 else None
@@ -183,7 +223,7 @@ class HomeCoordinator:
                     name=name,
                     priority=slot["priority"],
                     running=available and is_climate_running(state.state),
-                    pausable=True,
+                    pausable=slot.get("pausable", True),
                     remote_ok=True,
                     has_pause_command=available,
                     has_resume_command=available,
@@ -291,6 +331,89 @@ class HomeCoordinator:
                 self.hass, self._handle_tick, timedelta(seconds=15)
             )
         )
+        self._remap_legacy_paused()
+        # Migrazione slot clima v0.4.21 -> entry proprie (una volta:
+        # dopo l'import gli slot vengono azzerati dalle opzioni Casa).
+        if climate_migration_plan(
+            self.cfg, self._climate_entry_entity_ids(), MAX_CLIMATE_LOADS
+        ):
+            self.hass.async_create_task(self._async_migrate_climate_slots())
+
+    def _remap_legacy_paused(self) -> None:
+        """Chiave pausati slot "climate:<entity>" -> nuovo entry_id."""
+        mapping = {}
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            cfg = {**entry.data, **entry.options}
+            if cfg.get(CONF_ENTRY_KIND) == ENTRY_KIND_CLIMATE and cfg.get(
+                CONF_CLIMATE_ENTITY
+            ):
+                mapping[f"climate:{cfg[CONF_CLIMATE_ENTITY]}"] = entry.entry_id
+        if mapping and self.manager.remap_paused(mapping):
+            self.hass.async_create_task(
+                self._store.async_save(self.manager.to_dict())
+            )
+
+    async def _async_migrate_climate_slots(self) -> None:
+        """Importa gli slot clima Casa come entry climatizzatore.
+
+        Se l'import fallisce gli slot restano attivi come prima
+        (fallback senza duplicati). A migrazione riuscita gli slot
+        vengono azzerati nelle opzioni Casa.
+        """
+        plan = climate_migration_plan(
+            self.cfg, self._climate_entry_entity_ids(), MAX_CLIMATE_LOADS
+        )
+        migrated = False
+        for slot in plan:
+            entity_id = slot["entity_id"]
+            state = self.hass.states.get(entity_id)
+            name = (
+                state.attributes.get("friendly_name") if state else None
+            ) or entity_id.split(".", 1)[-1].replace("_", " ").title()
+            data = {
+                CONF_NAME: name,
+                CONF_CLIMATE_ENTITY: entity_id,
+                CONF_LOAD_PAUSABLE: slot["pausable"],
+                "load_priority": slot["priority"],
+                CONF_TYPICAL_POWER_W: slot["typical_power_w"],
+            }
+            if slot["power_entity"]:
+                data[CONF_POWER_ENTITY] = slot["power_entity"]
+            try:
+                result = await self.hass.config_entries.flow.async_init(
+                    DOMAIN,
+                    context={"source": SOURCE_IMPORT},
+                    data=data,
+                )
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception(
+                    "Migrazione slot clima %s fallita, slot mantenuto",
+                    entity_id,
+                )
+                continue
+            if result.get("type") == "create_entry":
+                migrated = True
+                _LOGGER.info(
+                    "Climatizzatore %s migrato da slot Casa a entry propria",
+                    entity_id,
+                )
+            else:
+                _LOGGER.warning(
+                    "Migrazione slot clima %s non completata: %s",
+                    entity_id, result.get("reason") or result.get("type"),
+                )
+        self._remap_legacy_paused()
+        if migrated:
+            # Azzera gli slot legacy: le entry clima sono la fonte.
+            options = dict(self.entry.options)
+            for index in range(1, MAX_CLIMATE_LOADS + 1):
+                options[f"climate_{index}_entity"] = None
+                options[f"climate_{index}_power_entity"] = None
+            self.cfg = {**self.entry.data, **options}
+            self.hass.config_entries.async_update_entry(
+                self.entry, options=options
+            )
+        self._notify_listeners()
 
     async def async_stop(self) -> None:
         for unsub in self._unsub:
@@ -320,6 +443,7 @@ class HomeCoordinator:
         self._evaluate()
 
     def _evaluate(self) -> None:
+        self._remap_legacy_paused()
         candidates = self.candidates()
         now = dt_util.utcnow().timestamp()
         self.manager.forget_missing({c.entry_id for c in candidates})

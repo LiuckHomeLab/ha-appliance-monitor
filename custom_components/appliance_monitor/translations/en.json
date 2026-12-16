@@ -40,16 +40,21 @@
           "typical_power_w": "Typical power W (optional, resume estimate only if no power sensor)"
         }
       },
-      "user": {
-        "title": "Appliance Monitor",
-        "menu_options": {
-          "appliance": "Appliance",
-          "home": "Home (load management)"
+      "climate": {
+        "title": "Add climate unit",
+        "description": "The climate unit becomes its own device, like an appliance, and a managed load for the Home entry: above the threshold it is switched off saving mode/temperature/preset/fan/swing, then restored. Compressor protection: no resume before 3 minutes, no new pause before 5 minutes after resume.",
+        "data": {
+          "name": "Name",
+          "climate_entity": "Climate entity",
+          "load_pausable": "Enabled for automatic pause",
+          "load_priority": "Priority (1 = most important)",
+          "typical_power_w": "Typical power W (estimate if no sensor)",
+          "power_entity": "Instant power sensor W/kW (optional)"
         }
       },
       "home": {
         "title": "Home — load management",
-        "description": "Automatically pauses pausable appliances and configured climate units when total home power exceeds the threshold. Power sensor optional (a simulated sensor works for testing).",
+        "description": "Automatically pauses pausable appliances and climate units (configured as their own entries) when total home power exceeds the threshold. Power sensor optional (a simulated sensor works for testing).",
         "data": {
           "name": "Name",
           "home_power_entity": "Total home power sensor W/kW (optional)",
@@ -57,27 +62,15 @@
           "threshold_pct": "Intervention threshold (% of max)",
           "over_minutes": "Minutes over threshold before pausing",
           "under_minutes": "Minutes under threshold before resuming",
-          "notify_service": "Notify service (e.g. notify.family)",
-          "climate_1_entity": "Climate 1 (optional, managed load)",
-          "climate_1_enabled": "Climate 1 enabled for automatic pause",
-          "climate_1_priority": "Climate 1 priority (1 = most important)",
-          "climate_1_typical_power_w": "Climate 1 typical power W (estimate if no sensor)",
-          "climate_1_power_entity": "Climate 1 instant power sensor W/kW (optional)",
-          "climate_2_entity": "Climate 2 (optional, managed load)",
-          "climate_2_enabled": "Climate 2 enabled for automatic pause",
-          "climate_2_priority": "Climate 2 priority (1 = most important)",
-          "climate_2_typical_power_w": "Climate 2 typical power W (estimate if no sensor)",
-          "climate_2_power_entity": "Climate 2 instant power sensor W/kW (optional)",
-          "climate_3_entity": "Climate 3 (optional, managed load)",
-          "climate_3_enabled": "Climate 3 enabled for automatic pause",
-          "climate_3_priority": "Climate 3 priority (1 = most important)",
-          "climate_3_typical_power_w": "Climate 3 typical power W (estimate if no sensor)",
-          "climate_3_power_entity": "Climate 3 instant power sensor W/kW (optional)",
-          "climate_4_entity": "Climate 4 (optional, managed load)",
-          "climate_4_enabled": "Climate 4 enabled for automatic pause",
-          "climate_4_priority": "Climate 4 priority (1 = most important)",
-          "climate_4_typical_power_w": "Climate 4 typical power W (estimate if no sensor)",
-          "climate_4_power_entity": "Climate 4 instant power sensor W/kW (optional)"
+          "notify_service": "Notify service (e.g. notify.family)"
+        }
+      },
+      "user": {
+        "title": "Appliance Monitor",
+        "menu_options": {
+          "appliance": "Appliance",
+          "climate": "Climate unit (managed load)",
+          "home": "Home (load management)"
         }
       }
     },
@@ -85,7 +78,8 @@
       "no_source": "Pick at least one source: running sensor, text state or power."
     },
     "abort": {
-      "home_exists": "A Home entry already exists."
+      "home_exists": "A Home entry already exists.",
+      "climate_exists": "This climate unit is already configured."
     }
   },
   "options": {
@@ -102,7 +96,7 @@
           "progress_entity": "Progress percentage sensor 0-100 (optional, ring in the card)",
           "image_url": "Appliance image override (optional, e.g. /local/washer.png or URL; empty = built-in illustration)",
           "door_entity": "Door sensor (optional, auto reset)",
-          "power_entity": "Instant power sensor W/kW (optional, cycle detection + load management)",
+          "power_entity": "Instant power sensor W/kW (optional)",
           "running_values": "'Running' state values (comma separated, empty = defaults)",
           "start_entity": "Start command entity (button/switch, optional)",
           "pause_entity": "Pause command entity (button/switch, optional)",
@@ -123,34 +117,15 @@
           "maintenance_entities": "Maintenance / machine-care sensors (free list, optional: drum clean, dishwasher care...)",
           "maintenance_threshold": "Maintenance countdown threshold (cycles left, alarm at or below)",
           "maintenance_alarm_values": "Maintenance alarm values for text sensors (comma-separated, empty = defaults)",
-          "load_pausable": "Pausable by load management",
-          "load_priority": "Load priority (1 = most important, paused last)",
-          "typical_power_w": "Typical power W (optional, resume estimate only if no power sensor)",
+          "load_pausable": "Enabled for automatic pause",
+          "load_priority": "Priority (1 = most important)",
+          "typical_power_w": "Typical power W (estimate if no sensor)",
           "home_power_entity": "Total home power sensor W/kW (optional)",
           "max_power_w": "Meter max power (W, e.g. 3000/4500/6000)",
           "threshold_pct": "Intervention threshold (% of max)",
           "over_minutes": "Minutes over threshold before pausing",
           "under_minutes": "Minutes under threshold before resuming",
-          "climate_1_entity": "Climate 1 (optional, managed load)",
-          "climate_1_enabled": "Climate 1 enabled for automatic pause",
-          "climate_1_priority": "Climate 1 priority (1 = most important)",
-          "climate_1_typical_power_w": "Climate 1 typical power W (estimate if no sensor)",
-          "climate_1_power_entity": "Climate 1 instant power sensor W/kW (optional)",
-          "climate_2_entity": "Climate 2 (optional, managed load)",
-          "climate_2_enabled": "Climate 2 enabled for automatic pause",
-          "climate_2_priority": "Climate 2 priority (1 = most important)",
-          "climate_2_typical_power_w": "Climate 2 typical power W (estimate if no sensor)",
-          "climate_2_power_entity": "Climate 2 instant power sensor W/kW (optional)",
-          "climate_3_entity": "Climate 3 (optional, managed load)",
-          "climate_3_enabled": "Climate 3 enabled for automatic pause",
-          "climate_3_priority": "Climate 3 priority (1 = most important)",
-          "climate_3_typical_power_w": "Climate 3 typical power W (estimate if no sensor)",
-          "climate_3_power_entity": "Climate 3 instant power sensor W/kW (optional)",
-          "climate_4_entity": "Climate 4 (optional, managed load)",
-          "climate_4_enabled": "Climate 4 enabled for automatic pause",
-          "climate_4_priority": "Climate 4 priority (1 = most important)",
-          "climate_4_typical_power_w": "Climate 4 typical power W (estimate if no sensor)",
-          "climate_4_power_entity": "Climate 4 instant power sensor W/kW (optional)"
+          "climate_entity": "Climate entity"
         }
       }
     }
@@ -204,6 +179,9 @@
           "over_threshold": "Over threshold",
           "paused": "Loads paused"
         }
+      },
+      "power": {
+        "name": "Power"
       }
     },
     "binary_sensor": {
