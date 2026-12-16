@@ -440,6 +440,11 @@ class ApplianceCoordinator:
 
     def _evaluate(self) -> None:
         previous = self.tracker.state
+        previous_baseline = (
+            self.tracker.scheduled_energy,
+            self.tracker.energy_at_start,
+            self.tracker.cycle_started_at,
+        )
         events = self.tracker.update(
             self._signal(),
             dt_util.utcnow().timestamp(),
@@ -447,7 +452,15 @@ class ApplianceCoordinator:
             paused=self.paused and not self.scheduled,
             scheduled=self.scheduled,
         )
-        if self.tracker.state != previous and not events:
+        if (
+            self.tracker.state != previous
+            or previous_baseline
+            != (
+                self.tracker.scheduled_energy,
+                self.tracker.energy_at_start,
+                self.tracker.cycle_started_at,
+            )
+        ) and not events:
             # Transizioni senza evento (scheduled, annullo partenza
             # ritardata): persisti comunque lo stato.
             self._persist()

@@ -390,6 +390,53 @@ def test_scheduled_persistence():
     assert restored.update(True, now=2000) == [EVENT_STARTED]
 
 
+def test_restart_running_keeps_baseline_and_duration():
+    tracker = make_tracker()
+    tracker.update(True, now=1000, energy_kwh=515.0)
+    restored = CycleTracker.from_dict(
+        tracker.to_dict(),
+        finish_delay_s=tracker.finish_delay_s,
+        min_cycle_s=tracker.min_cycle_s,
+    )
+    restored.update(True, now=2000, energy_kwh=515.4)
+    restored.update(False, now=4600, energy_kwh=516.1)
+    assert restored.tick(now=4800, energy_kwh=516.1) == [EVENT_FINISHED]
+    assert restored.last_cycle_duration_s == 3600
+    assert restored.last_cycle_energy_kwh == 1.1
+
+
+def test_restart_scheduled_started_while_ha_down():
+    # Partenza ritardata, HA riavviato a ciclo gia' partito:
+    # energia dalla baseline registrata in scheduled, durata ignota.
+    tracker = make_tracker()
+    tracker.update(True, now=1000, energy_kwh=515.0, scheduled=True)
+    restored = CycleTracker.from_dict(
+        tracker.to_dict(),
+        finish_delay_s=tracker.finish_delay_s,
+        min_cycle_s=tracker.min_cycle_s,
+    )
+    assert restored.update(True, now=5000, energy_kwh=515.6) == [EVENT_STARTED]
+    restored.update(False, now=6000, energy_kwh=516.1)
+    assert restored.tick(now=6200, energy_kwh=516.1) == [EVENT_FINISHED]
+    assert restored.last_cycle_energy_kwh == 1.1
+    assert restored.last_cycle_duration_s is None
+
+
+def test_first_install_mid_cycle_omits_energy_and_duration():
+    tracker = make_tracker()
+    tracker.last_cycle_energy_kwh = 0.9
+    restored = CycleTracker.from_dict(
+        tracker.to_dict(),
+        finish_delay_s=tracker.finish_delay_s,
+        min_cycle_s=tracker.min_cycle_s,
+    )
+    restored.update(True, now=5000, energy_kwh=516.0)
+    restored.update(False, now=6000, energy_kwh=516.1)
+    assert restored.tick(now=6200, energy_kwh=516.1) == [EVENT_FINISHED]
+    assert restored.last_cycle_energy_kwh is None
+    assert restored.last_cycle_duration_s is None
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

@@ -208,7 +208,18 @@ class CycleTracker:
     last_cycle_energy_kwh: float | None = None
     last_finished_at: float | None = None
     total_cycles: int = 0
+    # Baseline energia registrata mentre il ciclo e' programmato:
+    # se HA si riavvia e la transizione scheduled->running avviene
+    # a HA spento, l'energia del ciclo resta calcolabile da qui
+    # (consumo in attesa trascurabile).
+    scheduled_energy: float | None = None
+    # False se l'inizio reale non e' stato osservato (riavvio a
+    # ciclo gia' partito / prima installazione a ciclo in corso):
+    # durata ignota, da omettere in notifica.
+    start_known: bool = True
     _last_energy: float | None = field(default=None, repr=False)
+    # Prima valutazione dopo restore da storage.
+    _restored_pending: bool = field(default=False, repr=False)
 
     # -- persistenza -----------------------------------------------------
     def to_dict(self) -> dict:
@@ -220,6 +231,10 @@ class CycleTracker:
             "last_cycle_energy_kwh": self.last_cycle_energy_kwh,
             "last_finished_at": self.last_finished_at,
             "total_cycles": self.total_cycles,
+            "scheduled_energy": self.scheduled_energy,
+            "start_known": self.start_known,
+            "pending_finish_since": self.pending_finish_since,
+            "last_energy": self._last_energy,
         }
 
     @classmethod
@@ -234,6 +249,11 @@ class CycleTracker:
             tracker.last_cycle_energy_kwh = data.get("last_cycle_energy_kwh")
             tracker.last_finished_at = data.get("last_finished_at")
             tracker.total_cycles = int(data.get("total_cycles") or 0)
+            tracker.scheduled_energy = data.get("scheduled_energy")
+            tracker.start_known = bool(data.get("start_known", True))
+            tracker.pending_finish_since = data.get("pending_finish_since")
+            tracker._last_energy = data.get("last_energy")
+            tracker._restored_pending = True
         return tracker
 
     # -- energia ---------------------------------------------------------
@@ -276,6 +296,9 @@ class CycleTracker:
             self.pending_finish_since = None
             self.cycle_started_at = None
             self.energy_at_start = None
+            if energy_kwh is not None:
+                self.scheduled_energy = energy_kwh
+            self._restored_pending = False
             self.state = STATE_SCHEDULED
             return events
         if self.state == STATE_SCHEDULED and signal is False and not paused:
@@ -283,7 +306,9 @@ class CycleTracker:
             self.state = STATE_OFF
             self.cycle_started_at = None
             self.energy_at_start = None
+            self.scheduled_energy = None
             self.pending_finish_since = None
+            self._restored_pending = False
             return events
         if paused and self.state in (STATE_RUNNING, STATE_PAUSED):
             self.pending_finish_since = None
@@ -291,8 +316,22 @@ class CycleTracker:
         elif signal is True or paused:
             self.pending_finish_since = None
             if self.state not in (STATE_RUNNING, STATE_PAUSED):
+                was_scheduled = self.state == STATE_SCHEDULED
                 self.cycle_started_at = now
-                self.energy_at_start = energy_kwh
+                if was_scheduled and self._restored_pending and self.scheduled_energy is not None:
+                    self.energy_at_start = self.scheduled_energy
+                elif was_scheduled or not self._restored_pending:
+                    self.energy_at_start = energy_kwh
+                else:
+                    # Prima valutazione dopo riavvio/installazione con
+                    # ciclo gia' in corso: baseline ignota, energia
+                    # da omettere invece di 0.00.
+                    self.energy_at_start = None
+                # Inizio reale non osservato se la transizione e'
+                # avvenuta mentre HA era spento (restore + gia' in
+                # funzione alla prima valutazione).
+                self.start_known = not self._restored_pending
+                self.scheduled_energy = None
                 events.append(EVENT_STARTED)
             # Ripresa da pausa: nessun nuovo EVENT_STARTED.
             self.state = STATE_PAUSED if paused else STATE_RUNNING
@@ -300,6 +339,8 @@ class CycleTracker:
             if self.pending_finish_since is None:
                 self.pending_finish_since = now
             events.extend(self._maybe_finish(now))
+        if signal is not None or paused:
+            self._restored_pending = False
         return events
 
     def tick(self, now: float, energy_kwh: float | None = None) -> list[str]:
@@ -318,9 +359,13 @@ class CycleTracker:
         finished_at = self.pending_finish_since
         self.pending_finish_since = None
         started = self.cycle_started_at
-        duration = finished_at - started if started is not None else None
+        duration = (
+            finished_at - started
+            if started is not None and self.start_known
+            else None
+        )
         self.cycle_started_at = None
-        if duration is not None and duration < self.min_cycle_s:
+        if self.start_known and duration is not None and duration < self.min_cycle_s:
             # Ciclo troppo breve: falso avvio, non conta e non notifica.
             self.state = STATE_OFF
             self.energy_at_start = None
@@ -332,7 +377,12 @@ class CycleTracker:
             self.last_cycle_energy_kwh = _energy_delta(
                 self.energy_at_start, self._last_energy
             )
+        else:
+            # Baseline ignota: niente 0.00 ne' valore del ciclo prima.
+            self.last_cycle_energy_kwh = None
         self.energy_at_start = None
+        self.scheduled_energy = None
+        self.start_known = True
         self.total_cycles += 1
         return [EVENT_FINISHED]
 
