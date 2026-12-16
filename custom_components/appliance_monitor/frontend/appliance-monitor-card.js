@@ -390,7 +390,7 @@ class ApplianceMonitorCard extends HTMLElement {
     const noCycle=cold||utility||type==="oven"||type==="microwave";
     const powerSt0=attrs.power_entity?this._hass.states[attrs.power_entity]:null;
     const powerVal=powerSt0&&!["unavailable","unknown",""].includes(powerSt0.state)?Number(powerSt0.state):NaN;
-    const waitingSensor=noCycle&&isNaN(powerVal)&&isNaN(temp)&&isNaN(salt)&&!attrs.running_entity;
+    const waitingSensor=noCycle&&(softener?isNaN(salt):isNaN(powerVal)&&isNaN(temp));
     const pill=utilityAlarm||saltAlarm?(lang==="it"?"⚠️ ALLARME":"⚠️ ALARM"):waitingSensor?(lang==="it"?"○ IN ATTESA SENSORE":"○ WAITING FOR SENSOR"):tempAlarm?(lang==="it"?"⚠️ ALLARME":"⚠️ ALARM"):doorOpen?(lang==="it"?"⚠️ PORTA APERTA":"⚠️ DOOR OPEN"):paused?t.pillPaused:scheduled?t.pillScheduled:running?(pump?(lang==="it"?"● IN MARCIA":"● RUNNING"):!cold&&noCycle?(lang==="it"?"● ACCESO":"● ON"):t.pillRun):state==="finished"&&!noCycle?t.pillFin:t.pillOff;
     const finishId=this._config.finish_entity||attrs.finish_entity;
     const finish=finishId&&this._hass.states[finishId]
@@ -407,9 +407,9 @@ class ApplianceMonitorCard extends HTMLElement {
     const hasProgress=!isNaN(raw);
     const pct=state==="finished"?100:active&&hasProgress
       ?Math.min(100,Math.max(0,raw)):0;
-    const pctText=noCycle?(softener&&!isNaN(salt)?`${formatNumber(salt,lang)}%`:cold&&!isNaN(temp)?`${formatNumber(temp,lang)}°`:!isNaN(powerVal)?`${formatNumber(powerVal,lang)} W`:"—"):scheduled?"◷":active&&!hasProgress?"—":`${Math.round(pct)}%`;
-    const bigLabel=noCycle?(softener&&!isNaN(salt)?(lang==="it"?"LIVELLO SALE":"SALT LEVEL"):waitingSensor?(lang==="it"?"IN ATTESA SENSORE":"WAITING FOR SENSOR"):cold&&!isNaN(temp)?(lang==="it"?"TEMPERATURA":"TEMPERATURE"):(lang==="it"?"POTENZA":"POWER")):null;
-    const CIRC=2*Math.PI*48, offset=noCycle?0:CIRC*(1-pct/100);
+    const pctText=noCycle?(softener?(!isNaN(salt)?`${formatNumber(salt,lang)}%`:"—"):cold&&!isNaN(temp)?`${formatNumber(temp,lang)}°`:!isNaN(powerVal)?`${formatNumber(powerVal,lang)} W`:"—"):scheduled?"◷":active&&!hasProgress?"—":`${Math.round(pct)}%`;
+    const bigLabel=noCycle?(softener?(lang==="it"?"LIVELLO SALE":"SALT LEVEL"):waitingSensor?(lang==="it"?"IN ATTESA SENSORE":"WAITING FOR SENSOR"):cold&&!isNaN(temp)?(lang==="it"?"TEMPERATURA":"TEMPERATURE"):(lang==="it"?"POTENZA":"POWER")):null;
+    const CIRC=2*Math.PI*48, offset=softener&&!isNaN(salt)?CIRC*(1-Math.min(100,Math.max(0,salt))/100):noCycle?0:CIRC*(1-pct/100);
     const imageUrl=this._config.image_url||attrs.image_url;
     const machine=imageUrl
       ?`<img class="am-machine-img" src="${esc(imageUrl)}" alt=""
@@ -421,8 +421,7 @@ class ApplianceMonitorCard extends HTMLElement {
     const elapsedMin=attrs.cycle_started_at?Math.max(0,Math.round((Date.now()-Date.parse(attrs.cycle_started_at))/60000)):null;
     const avgPower=active&&energy!=null&&!isNaN(energy)&&elapsedMin>0?Math.round(Number(energy)*60000/elapsedMin):null;
     const metrics=[
-      waitingSensor?this._metric(lang==="it"?"Sensore":"Sensor",lang==="it"?"In attesa presa smart":"Waiting for smart plug"):"",
-      softener&&!isNaN(salt)?this._metric(lang==="it"?"Livello sale":"Salt level",`${formatNumber(salt,lang)}%`):"",
+      softener?this._metric(lang==="it"?"Livello sale":"Salt level",!isNaN(salt)?`${formatNumber(salt,lang)}%`:(lang==="it"?"In attesa sensore":"Waiting for sensor")):(waitingSensor?this._metric(lang==="it"?"Sensore":"Sensor",lang==="it"?"In attesa presa smart":"Waiting for smart plug"):""),
       softener&&attrs.salt_alarm_pct!=null?this._metric(lang==="it"?"Soglia allarme":"Alarm threshold",`${formatNumber(attrs.salt_alarm_pct,lang)}%`):"",
       pump&&active&&elapsedMin!=null?this._metric(lang==="it"?"Marcia attuale":"Current run",`${elapsedMin} min`):"",
       pump&&!waitingSensor?this._metric(lang==="it"?"Avviamenti ultima ora":"Starts last hour",attrs.pump_starts_last_hour??0):"",
@@ -462,7 +461,7 @@ class ApplianceMonitorCard extends HTMLElement {
     const alarmIds=new Set([
       ...(attrs.product_entities||[]),...(attrs.maintenance_entities||[])]);
     const chips=[
-      waitingSensor?`<span class="am-chip">${lang==="it"?"○ In attesa sensore":"○ Waiting for sensor"}</span>`:"",
+      softener&&isNaN(salt)?`<span class="am-chip">${lang==="it"?"○ Livello sale in attesa sensore":"○ Salt level waiting for sensor"}</span>`:(waitingSensor?`<span class="am-chip">${lang==="it"?"○ In attesa sensore":"○ Waiting for sensor"}</span>`:""),
       softener&&!isNaN(salt)?`<span class="am-chip ${saltAlarm?"bad":"good"}">${saltAlarm?"⚠️":"✓"} ${lang==="it"?(saltAlarm?"Sale da rabboccare":"Sale ok"):(saltAlarm?"Refill salt":"Salt ok")}</span>`:"",
       pump&&!waitingSensor?`<span class="am-chip ${utilityAlarm?"bad":"good"}">${utilityAlarm?"⚠️":"✓"} ${lang==="it"?(utilityAlarm?"Pompa da controllare":"Avviamenti regolari"):(utilityAlarm?"Check pump":"Starts normal")}</span>`:"",
       cold&&!isNaN(temp)?`<span class="am-chip ${tempAlarm?"bad":"good"}">${tempAlarm?"⚠️":"✓"} ${lang==="it"?(tempAlarm?"Temperatura alta":"Temperatura ok"):(tempAlarm?"Temperature high":"Temperature ok")}</span>`:"",
