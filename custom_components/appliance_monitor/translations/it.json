@@ -42,7 +42,12 @@
           "maintenance_alarm_values": "Valori di allarme manutenzione per sensori testuali (separati da virgola, vuoto = predefiniti)",
           "load_pausable": "Pausabile da gestione carichi",
           "load_priority": "Priorita gestione carichi (1 = piu importante, si pausa per ultimo)",
-          "typical_power_w": "Potenza tipica W (opzionale, stima ripresa solo se manca il sensore consumo)"
+          "typical_power_w": "Potenza tipica W (opzionale, stima ripresa solo se manca il sensore consumo)",
+          "salt_level_entity": "Sensore livello sale (opzionale)",
+          "salt_alarm_pct": "Soglia allarme sale",
+          "pump_long_run_minutes": "Allarme pompa marcia oltre",
+          "pump_max_starts_hour": "Avviamenti pompa max/ora",
+          "notify_utility_alarm": "Notifiche allarme addolcitore/pompa"
         }
       },
       "climate": {
@@ -135,7 +140,12 @@
           "threshold_pct": "Soglia intervento (% della massima)",
           "over_minutes": "Minuti sopra soglia prima della pausa",
           "under_minutes": "Minuti sotto soglia prima della ripresa",
-          "climate_entity": "Entità climatizzatore"
+          "climate_entity": "Entità climatizzatore",
+          "salt_level_entity": "Sensore livello sale (opzionale)",
+          "salt_alarm_pct": "Soglia allarme sale",
+          "pump_long_run_minutes": "Allarme pompa marcia oltre",
+          "pump_max_starts_hour": "Avviamenti pompa max/ora",
+          "notify_utility_alarm": "Notifiche allarme addolcitore/pompa"
         }
       }
     }
@@ -150,7 +160,9 @@
         "fridge": "Frigorifero",
         "freezer": "Congelatore",
         "microwave": "Microonde",
-        "generic": "Generico"
+        "generic": "Generico",
+        "water_softener": "Addolcitore",
+        "sewage_pump": "Pompa risalita fognatura"
       }
     }
   },

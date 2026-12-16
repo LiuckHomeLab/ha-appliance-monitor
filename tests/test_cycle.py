@@ -35,6 +35,8 @@ from cycle import (  # noqa: E402
     signal_from_text,
     temperature_alarm_state,
     temperature_to_celsius,
+    salt_alarm_state,
+    prune_starts,
 )
 
 RUNNING = ["run", "wash", "dry", "rinse", "spin", "pause"]
@@ -556,6 +558,22 @@ def test_cold_alarm_kinds_independent_and_reset():
     assert tracker.update(COLD_ALARM_DOOR, False, 400, 300) is None
     assert tracker.update(
         COLD_ALARM_TEMPERATURE, True, 1800, 1800) == COLD_EVENT_ALARM
+
+
+
+def test_salt_and_pump_helpers():
+    assert salt_alarm_state(20, 20) is True
+    assert salt_alarm_state(68, 20) is False
+    assert salt_alarm_state(None, 20) is None
+    assert prune_starts([0, 101, 3700], 3700) == [101, 3700]
+    display = build_display_config({
+        "salt_level_entity": "sensor.sale",
+        "salt_alarm_pct": 20,
+        "pump_long_run_minutes": 10,
+        "pump_max_starts_hour": 6,
+    })
+    assert display["salt_level_entity"] == "sensor.sale"
+    assert display["pump_long_run_minutes"] == 10
 
 
 if __name__ == "__main__":

@@ -42,7 +42,12 @@
           "maintenance_alarm_values": "Maintenance alarm values for text sensors (comma-separated, empty = defaults)",
           "load_pausable": "Pausable by load management",
           "load_priority": "Load priority (1 = most important, paused last)",
-          "typical_power_w": "Typical power W (optional, resume estimate only if no power sensor)"
+          "typical_power_w": "Typical power W (optional, resume estimate only if no power sensor)",
+          "salt_level_entity": "Salt level sensor (optional)",
+          "salt_alarm_pct": "Salt alarm threshold",
+          "pump_long_run_minutes": "Pump long-run alarm after",
+          "pump_max_starts_hour": "Pump max starts per hour",
+          "notify_utility_alarm": "Utility alarm notifications (salt/pump)"
         }
       },
       "climate": {
@@ -135,7 +140,12 @@
           "threshold_pct": "Intervention threshold (% of max)",
           "over_minutes": "Minutes over threshold before pausing",
           "under_minutes": "Minutes under threshold before resuming",
-          "climate_entity": "Climate entity"
+          "climate_entity": "Climate entity",
+          "salt_level_entity": "Salt level sensor (optional)",
+          "salt_alarm_pct": "Salt alarm threshold",
+          "pump_long_run_minutes": "Pump long-run alarm after",
+          "pump_max_starts_hour": "Pump max starts per hour",
+          "notify_utility_alarm": "Utility alarm notifications (salt/pump)"
         }
       }
     }
@@ -150,7 +160,9 @@
         "fridge": "Fridge",
         "freezer": "Freezer",
         "microwave": "Microwave",
-        "generic": "Generic"
+        "generic": "Generic",
+        "water_softener": "Water softener",
+        "sewage_pump": "Sewage lift pump"
       }
     }
   },

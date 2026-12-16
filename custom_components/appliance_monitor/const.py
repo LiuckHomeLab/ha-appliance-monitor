@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.4.33"
+VERSION = "0.4.34"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -18,6 +18,11 @@ CONF_TEMP_ALARM_C = "temp_alarm_c"
 CONF_TEMP_ALARM_DELAY = "temp_alarm_delay_minutes"
 CONF_DOOR_ALARM_DELAY = "door_alarm_delay_minutes"
 CONF_NOTIFY_COLD_ALARM = "notify_cold_alarm"
+CONF_SALT_LEVEL_ENTITY = "salt_level_entity"
+CONF_SALT_ALARM_PCT = "salt_alarm_pct"
+CONF_PUMP_LONG_RUN_MINUTES = "pump_long_run_minutes"
+CONF_PUMP_MAX_STARTS_HOUR = "pump_max_starts_hour"
+CONF_NOTIFY_UTILITY_ALARM = "notify_utility_alarm"
 CONF_RUNNING_VALUES = "running_values"
 CONF_POWER_START = "power_start_w"
 CONF_POWER_END = "power_end_w"
@@ -69,6 +74,8 @@ APPLIANCE_TYPES = [
     "fridge",
     "freezer",
     "microwave",
+    "water_softener",
+    "sewage_pump",
     "generic",
 ]
 
@@ -80,6 +87,8 @@ TYPE_ICONS = {
     "fridge": "mdi:fridge",
     "freezer": "mdi:freezer",
     "microwave": "mdi:microwave",
+    "water_softener": "mdi:water-outline",
+    "sewage_pump": "mdi:pump",
     "generic": "mdi:power-plug",
     "climate": "mdi:snowflake",
 }
@@ -116,6 +125,9 @@ DEFAULT_RUNNING_VALUES = [
 DEFAULT_TEMP_ALARM_C = -12.0
 DEFAULT_TEMP_ALARM_DELAY_MINUTES = 30.0
 DEFAULT_DOOR_ALARM_DELAY_MINUTES = 5.0
+DEFAULT_SALT_ALARM_PCT = 20.0
+DEFAULT_PUMP_LONG_RUN_MINUTES = 10.0
+DEFAULT_PUMP_MAX_STARTS_HOUR = 6.0
 
 DEFAULT_POWER_START_W = 10.0
 DEFAULT_POWER_END_W = 3.0
@@ -161,6 +173,8 @@ EVENT_MAINTENANCE_DUE = "appliance_monitor_maintenance_due"
 # Allarme frigo/congelatore (data: kind = "temperature" | "door").
 EVENT_COLD_ALARM = "appliance_monitor_cold_alarm"
 EVENT_COLD_ALARM_RECOVERED = "appliance_monitor_cold_alarm_recovered"
+EVENT_UTILITY_ALARM = "appliance_monitor_utility_alarm"
+EVENT_UTILITY_ALARM_RECOVERED = "appliance_monitor_utility_alarm_recovered"
 
 # Valori testuali "manutenzione dovuta" (parola intera, configurabili).
 DEFAULT_MAINTENANCE_ALARM_VALUES = [

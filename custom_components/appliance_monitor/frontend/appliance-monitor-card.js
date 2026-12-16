@@ -6,7 +6,7 @@
  * Comandi/programmazione/progress/image dagli attributi del sensore. */
 const ICONS = { washer:"mdi:washing-machine", dryer:"mdi:tumble-dryer",
   dishwasher:"mdi:dishwasher", oven:"mdi:stove", fridge:"mdi:fridge", freezer:"mdi:freezer",
-  microwave:"mdi:microwave", generic:"mdi:power-plug", climate:"mdi:snowflake" };
+  microwave:"mdi:microwave", water_softener:"mdi:water-outline", sewage_pump:"mdi:pump", generic:"mdi:power-plug", climate:"mdi:snowflake" };
 const TEXT = {
   it:{off:"In attesa",running:"In funzione",paused:"In pausa",scheduled:"Partenza ritardata",finished:"Finito, da svuotare",
     pillOff:"○ IN ATTESA",pillRun:"● IN FUNZIONE",pillPaused:"❚❚ IN PAUSA",pillScheduled:"◷ PROGRAMMATA",pillFin:"✓ TERMINATO",
@@ -211,6 +211,22 @@ function illustration(type, running, uid){
       <path d="M175 146v-7" stroke="#64748b" stroke-width="2"/>
       <path d="M40 182h140" stroke="#aab6c4" stroke-width="3" stroke-linecap="round"/></svg>`;
   }
+  if(type==="water_softener"){
+    return `<svg viewBox="0 0 200 220" role="img" aria-label="Addolcitore">${cab}
+      <rect x="55" y="25" width="90" height="175" rx="18" fill="url(#cab${uid})" stroke="#94a3b8" stroke-width="2"/>
+      <rect x="68" y="42" width="64" height="34" rx="8" fill="#334155"/>
+      <text x="100" y="64" text-anchor="middle" fill="#7dd3fc" font-size="13">SALE</text>
+      <path d="M68 150h64v38H68z" fill="#bae6fd"/>
+      <path class="${running?"am-water":""}" d="M100 92c18 24 28 38 28 52a28 28 0 1 1-56 0c0-14 10-28 28-52z" fill="none" stroke="#38bdf8" stroke-width="4"/></svg>`;
+  }
+  if(type==="sewage_pump"){
+    return `<svg viewBox="0 0 200 220" role="img" aria-label="Pompa risalita">${cab}
+      <rect x="45" y="150" width="110" height="48" rx="12" fill="#334155"/>
+      <circle cx="100" cy="112" r="48" fill="url(#cab${uid})" stroke="#94a3b8" stroke-width="2"/>
+      <circle cx="100" cy="112" r="18" fill="#38bdf8"/>
+      <path d="M100 64v-34h42M58 150v-28" stroke="#94a3b8" stroke-width="12" fill="none" stroke-linecap="round"/>
+      <g class="${running?"am-drum":""}" stroke="#fff" stroke-width="4" fill="none"><path d="M82 112a18 18 0 0 1 18-18M118 112a18 18 0 0 1-18 18"/></g></svg>`;
+  }
   return `<svg viewBox="0 0 200 220" role="img" aria-label="Elettrodomestico">${cab}
     <path d="M100 150v34q0 22-24 22" fill="none" stroke="#64748b" stroke-width="7" stroke-linecap="round"/>
     <rect x="62" y="74" width="76" height="78" rx="18" fill="url(#cab${uid})" stroke="#94a3b8" stroke-width="2"/>
@@ -365,11 +381,17 @@ class ApplianceMonitorCard extends HTMLElement {
     const temp=tempSt?Number(tempSt.state):NaN;
     const tempAlarm=cold&&!isNaN(temp)&&attrs.temp_alarm_c!=null&&temp>Number(attrs.temp_alarm_c);
     const doorOpen=cold&&attrs.door_entity&&this._hass.states[attrs.door_entity]?.state==="on";
-    const noCycle=cold||type==="oven"||type==="microwave";
+    const utility=type==="water_softener"||type==="sewage_pump";
+    const softener=type==="water_softener", pump=type==="sewage_pump";
+    const saltSt=attrs.salt_level_entity?this._hass.states[attrs.salt_level_entity]:null;
+    const salt=saltSt&&!["unavailable","unknown",""].includes(saltSt.state)?Number(saltSt.state):NaN;
+    const saltAlarm=softener&&!isNaN(salt)&&attrs.salt_alarm_pct!=null&&salt<=Number(attrs.salt_alarm_pct);
+    const utilityAlarm=Array.isArray(attrs.utility_alarm_kinds)&&attrs.utility_alarm_kinds.length>0;
+    const noCycle=cold||utility||type==="oven"||type==="microwave";
     const powerSt0=attrs.power_entity?this._hass.states[attrs.power_entity]:null;
     const powerVal=powerSt0&&!["unavailable","unknown",""].includes(powerSt0.state)?Number(powerSt0.state):NaN;
-    const waitingSensor=noCycle&&isNaN(powerVal)&&isNaN(temp);
-    const pill=waitingSensor?(lang==="it"?"○ IN ATTESA SENSORE":"○ WAITING FOR SENSOR"):tempAlarm?(lang==="it"?"⚠️ ALLARME":"⚠️ ALARM"):doorOpen?(lang==="it"?"⚠️ PORTA APERTA":"⚠️ DOOR OPEN"):paused?t.pillPaused:scheduled?t.pillScheduled:running?(!cold&&noCycle?(lang==="it"?"● ACCESO":"● ON"):t.pillRun):state==="finished"&&!noCycle?t.pillFin:t.pillOff;
+    const waitingSensor=noCycle&&isNaN(powerVal)&&isNaN(temp)&&isNaN(salt)&&!attrs.running_entity;
+    const pill=utilityAlarm||saltAlarm?(lang==="it"?"⚠️ ALLARME":"⚠️ ALARM"):waitingSensor?(lang==="it"?"○ IN ATTESA SENSORE":"○ WAITING FOR SENSOR"):tempAlarm?(lang==="it"?"⚠️ ALLARME":"⚠️ ALARM"):doorOpen?(lang==="it"?"⚠️ PORTA APERTA":"⚠️ DOOR OPEN"):paused?t.pillPaused:scheduled?t.pillScheduled:running?(pump?(lang==="it"?"● IN MARCIA":"● RUNNING"):!cold&&noCycle?(lang==="it"?"● ACCESO":"● ON"):t.pillRun):state==="finished"&&!noCycle?t.pillFin:t.pillOff;
     const finishId=this._config.finish_entity||attrs.finish_entity;
     const finish=finishId&&this._hass.states[finishId]
       ?this._fmtFinish(this._hass.states[finishId].state):null;
@@ -385,8 +407,8 @@ class ApplianceMonitorCard extends HTMLElement {
     const hasProgress=!isNaN(raw);
     const pct=state==="finished"?100:active&&hasProgress
       ?Math.min(100,Math.max(0,raw)):0;
-    const pctText=noCycle?(cold&&!isNaN(temp)?`${formatNumber(temp,lang)}°`:!isNaN(powerVal)?`${formatNumber(powerVal,lang)} W`:"—"):scheduled?"◷":active&&!hasProgress?"—":`${Math.round(pct)}%`;
-    const bigLabel=noCycle?(waitingSensor?(lang==="it"?"IN ATTESA SENSORE":"WAITING FOR SENSOR"):cold&&!isNaN(temp)?(lang==="it"?"TEMPERATURA":"TEMPERATURE"):(lang==="it"?"POTENZA":"POWER")):null;
+    const pctText=noCycle?(softener&&!isNaN(salt)?`${formatNumber(salt,lang)}%`:cold&&!isNaN(temp)?`${formatNumber(temp,lang)}°`:!isNaN(powerVal)?`${formatNumber(powerVal,lang)} W`:"—"):scheduled?"◷":active&&!hasProgress?"—":`${Math.round(pct)}%`;
+    const bigLabel=noCycle?(softener&&!isNaN(salt)?(lang==="it"?"LIVELLO SALE":"SALT LEVEL"):waitingSensor?(lang==="it"?"IN ATTESA SENSORE":"WAITING FOR SENSOR"):cold&&!isNaN(temp)?(lang==="it"?"TEMPERATURA":"TEMPERATURE"):(lang==="it"?"POTENZA":"POWER")):null;
     const CIRC=2*Math.PI*48, offset=noCycle?0:CIRC*(1-pct/100);
     const imageUrl=this._config.image_url||attrs.image_url;
     const machine=imageUrl
@@ -400,6 +422,11 @@ class ApplianceMonitorCard extends HTMLElement {
     const avgPower=active&&energy!=null&&!isNaN(energy)&&elapsedMin>0?Math.round(Number(energy)*60000/elapsedMin):null;
     const metrics=[
       waitingSensor?this._metric(lang==="it"?"Sensore":"Sensor",lang==="it"?"In attesa presa smart":"Waiting for smart plug"):"",
+      softener&&!isNaN(salt)?this._metric(lang==="it"?"Livello sale":"Salt level",`${formatNumber(salt,lang)}%`):"",
+      softener&&attrs.salt_alarm_pct!=null?this._metric(lang==="it"?"Soglia allarme":"Alarm threshold",`${formatNumber(attrs.salt_alarm_pct,lang)}%`):"",
+      pump&&active&&elapsedMin!=null?this._metric(lang==="it"?"Marcia attuale":"Current run",`${elapsedMin} min`):"",
+      pump&&!waitingSensor?this._metric(lang==="it"?"Avviamenti ultima ora":"Starts last hour",attrs.pump_starts_last_hour??0):"",
+      pump&&attrs.pump_long_run_minutes!=null?this._metric(lang==="it"?"Allarme marcia":"Long-run alarm",`${lang==="it"?"oltre":"over"} ${formatNumber(attrs.pump_long_run_minutes,lang)} min`):"",
       cold&&!isNaN(temp)?this._metric(lang==="it"?"Temperatura":"Temperature",`${formatNumber(temp,lang)} °C`):"",
       noCycle&&!isNaN(powerVal)?this._metric(lang==="it"?"Potenza":"Power",formatStateValue(powerSt.state,powerSt.attributes.unit_of_measurement,lang)):"",
       cold&&active&&energy!=null&&!isNaN(energy)?this._metric(lang==="it"?"Energia":"Energy",`${Number(energy).toFixed(2)} kWh`):"",
@@ -436,6 +463,8 @@ class ApplianceMonitorCard extends HTMLElement {
       ...(attrs.product_entities||[]),...(attrs.maintenance_entities||[])]);
     const chips=[
       waitingSensor?`<span class="am-chip">${lang==="it"?"○ In attesa sensore":"○ Waiting for sensor"}</span>`:"",
+      softener&&!isNaN(salt)?`<span class="am-chip ${saltAlarm?"bad":"good"}">${saltAlarm?"⚠️":"✓"} ${lang==="it"?(saltAlarm?"Sale da rabboccare":"Sale ok"):(saltAlarm?"Refill salt":"Salt ok")}</span>`:"",
+      pump&&!waitingSensor?`<span class="am-chip ${utilityAlarm?"bad":"good"}">${utilityAlarm?"⚠️":"✓"} ${lang==="it"?(utilityAlarm?"Pompa da controllare":"Avviamenti regolari"):(utilityAlarm?"Check pump":"Starts normal")}</span>`:"",
       cold&&!isNaN(temp)?`<span class="am-chip ${tempAlarm?"bad":"good"}">${tempAlarm?"⚠️":"✓"} ${lang==="it"?(tempAlarm?"Temperatura alta":"Temperatura ok"):(tempAlarm?"Temperature high":"Temperature ok")}</span>`:"",
       cold&&attrs.door_entity?`<span class="am-chip ${doorOpen?"warn":"good"}">${doorOpen?"⚠️":"✓"} ${lang==="it"?(doorOpen?"Porta aperta":"Porta chiusa"):(doorOpen?"Door open":"Door closed")}</span>`:"",
       remoteId?`<span class="am-chip ${remoteOff?"warn":"good"}">${remoteOff?t.remoteOff:t.remoteOn}</span>`:"",

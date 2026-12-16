@@ -19,6 +19,11 @@ from .const import (
     CONF_TEMP_ALARM_DELAY,
     CONF_DOOR_ALARM_DELAY,
     CONF_NOTIFY_COLD_ALARM,
+    CONF_SALT_LEVEL_ENTITY,
+    CONF_SALT_ALARM_PCT,
+    CONF_PUMP_LONG_RUN_MINUTES,
+    CONF_PUMP_MAX_STARTS_HOUR,
+    CONF_NOTIFY_UTILITY_ALARM,
     CONF_ENERGY_ENTITY,
     CONF_FINISH_DELAY,
     CONF_FINISH_ENTITY,
@@ -61,6 +66,9 @@ from .const import (
     CONTROL_DOMAINS,
     INFO_DOMAINS,
     DEFAULT_DOOR_ALARM_DELAY_MINUTES,
+    DEFAULT_SALT_ALARM_PCT,
+    DEFAULT_PUMP_LONG_RUN_MINUTES,
+    DEFAULT_PUMP_MAX_STARTS_HOUR,
     DEFAULT_FINISH_DELAY_MINUTES,
     DEFAULT_MAINTENANCE_THRESHOLD,
     DEFAULT_MIN_CYCLE_MINUTES,
@@ -95,6 +103,7 @@ APPLIANCE_OPTIONAL_KEYS = (
     CONF_IMAGE_URL,
     CONF_DOOR_ENTITY,
     CONF_TEMPERATURE_ENTITY,
+    CONF_SALT_LEVEL_ENTITY,
     CONF_POWER_ENTITY,
     CONF_RUNNING_VALUES,
     CONF_START_ENTITY,
@@ -208,7 +217,33 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
             ): _number(0, 240, "min"),
             vol.Required(
                 CONF_NOTIFY_COLD_ALARM,
+    CONF_SALT_LEVEL_ENTITY,
+    CONF_SALT_ALARM_PCT,
+    CONF_PUMP_LONG_RUN_MINUTES,
+    CONF_PUMP_MAX_STARTS_HOUR,
+    CONF_NOTIFY_UTILITY_ALARM,
                 default=defaults.get(CONF_NOTIFY_COLD_ALARM, True),
+            ): selector.BooleanSelector(),
+            _optional(CONF_SALT_LEVEL_ENTITY, defaults): _entity("sensor"),
+            vol.Required(
+                CONF_SALT_ALARM_PCT,
+                default=defaults.get(CONF_SALT_ALARM_PCT, DEFAULT_SALT_ALARM_PCT),
+            ): _number(0, 100, "%"),
+            vol.Required(
+                CONF_PUMP_LONG_RUN_MINUTES,
+                default=defaults.get(
+                    CONF_PUMP_LONG_RUN_MINUTES, DEFAULT_PUMP_LONG_RUN_MINUTES
+                ),
+            ): _number(0, 1440, "min"),
+            vol.Required(
+                CONF_PUMP_MAX_STARTS_HOUR,
+                default=defaults.get(
+                    CONF_PUMP_MAX_STARTS_HOUR, DEFAULT_PUMP_MAX_STARTS_HOUR
+                ),
+            ): _number(0, 120, ""),
+            vol.Required(
+                CONF_NOTIFY_UTILITY_ALARM,
+                default=defaults.get(CONF_NOTIFY_UTILITY_ALARM, True),
             ): selector.BooleanSelector(),
             _optional(CONF_POWER_ENTITY, defaults): _entity("sensor"),
             _optional(CONF_RUNNING_VALUES, defaults): selector.TextSelector(),
@@ -413,6 +448,7 @@ class ApplianceMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     # anche senza presa smart.
                     CONF_TEMPERATURE_ENTITY,
                     CONF_DOOR_ENTITY,
+                    CONF_SALT_LEVEL_ENTITY,
                 )
             ):
                 errors["base"] = "no_source"

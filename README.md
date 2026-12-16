@@ -283,7 +283,7 @@ Sources are all optional and configurable, in priority order:
 With a **total energy (kWh)** sensor it computes current and last cycle
 energy. An optional door sensor auto-resets the "finished" state.
 Appliance types: washer, dryer, dishwasher, oven, fridge, freezer,
-microwave, generic. Fridge/freezer can be monitored from a smart plug
+microwave, water_softener, sewage_pump, generic. Fridge/freezer can be monitored from a smart plug
 alone or from temperature/door sensors alone: with a temperature
 sensor and alarm threshold (default -12 °C) the card shows
 temperature, door, power and an ALARM/DOOR OPEN pill, and the backend
@@ -293,7 +293,13 @@ from door openings/defrost) or the door stays open too long (default
 5 min), plus a ✅ recovery notification. One notification per
 episode, via the configured notify service
 (`appliance_monitor_cold_alarm` / `..._recovered` events for
-automations). Add one appliance at a time via Settings → Devices & services.
+automations). Water softener: optional salt-level sensor with low-salt alarm
+(default 20%). Sewage lift pump: smart-plug/binary run detection,
+current run, starts in the last hour, long-run alarm (default
+10 min) and frequent-starts alarm (default over 6/hour), with
+recovery notifications and `appliance_monitor_utility_alarm` events.
+Neither shows a cycle percentage. Add one appliance at a time via
+Settings → Devices & services.
 
 Included climate card: `custom:appliance-climate-card` with
 `entity: climate.<name>` (optional `title` and `info_entities`):
@@ -311,7 +317,7 @@ status pill, metrics grid, alert chips, actions and a "mark emptied"
 button. Optional in the integration options: a **progress percentage
 sensor** (0–100; full green ring at 100% when finished, empty when
 off, "—" while running if unset). Illustrations are **built in** for
-every type (washer, dryer, dishwasher, oven, fridge, microwave,
+every type (washer, dryer, dishwasher, oven, fridge, freezer, microwave, water softener, sewage pump,
 generic — one consistent detailed style with running animations); an
 optional image field (`/local/...` path or URL) overrides them.
 

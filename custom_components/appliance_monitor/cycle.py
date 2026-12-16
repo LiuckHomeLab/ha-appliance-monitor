@@ -672,14 +672,26 @@ def build_display_config(cfg: dict) -> dict:
     image = (cfg.get("image_url") or "").strip()
     if image:
         display["image_url"] = image
-    for key in ("temperature_entity", "door_entity", "power_entity"):
+    for key in ("temperature_entity", "door_entity", "power_entity", "salt_level_entity"):
         if cfg.get(key):
             display[key] = cfg[key]
-    if cfg.get("temp_alarm_c") is not None:
-        display["temp_alarm_c"] = cfg["temp_alarm_c"]
+    for key in ("temp_alarm_c", "salt_alarm_pct", "pump_long_run_minutes", "pump_max_starts_hour"):
+        if cfg.get(key) is not None:
+            display[key] = cfg[key]
     display["info_entities"] = _entity_list(cfg.get("info_entities"))
     display["product_entities"] = _entity_list(cfg.get("product_entities"))
     display["maintenance_entities"] = _entity_list(
         cfg.get("maintenance_entities")
     )
     return display
+
+
+def salt_alarm_state(level_pct: float | None, threshold_pct: float) -> bool | None:
+    """True se livello sale alla soglia o sotto; None se ignoto."""
+    if level_pct is None:
+        return None
+    return level_pct <= threshold_pct
+
+
+def prune_starts(starts: list[float], now: float, window_s: float = 3600) -> list[float]:
+    return [t for t in starts if now - t < window_s]

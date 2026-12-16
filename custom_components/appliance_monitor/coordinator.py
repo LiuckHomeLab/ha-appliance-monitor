@@ -22,6 +22,11 @@ from .const import (
     CONF_DOOR_ALARM_DELAY,
     CONF_DOOR_ENTITY,
     CONF_NOTIFY_COLD_ALARM,
+    CONF_SALT_LEVEL_ENTITY,
+    CONF_SALT_ALARM_PCT,
+    CONF_PUMP_LONG_RUN_MINUTES,
+    CONF_PUMP_MAX_STARTS_HOUR,
+    CONF_NOTIFY_UTILITY_ALARM,
     CONF_TEMP_ALARM_C,
     CONF_TEMP_ALARM_DELAY,
     CONF_TEMPERATURE_ENTITY,
@@ -55,6 +60,9 @@ from .const import (
     CONF_STOP_ENTITY,
     CONF_TYPE,
     DEFAULT_DOOR_ALARM_DELAY_MINUTES,
+    DEFAULT_SALT_ALARM_PCT,
+    DEFAULT_PUMP_LONG_RUN_MINUTES,
+    DEFAULT_PUMP_MAX_STARTS_HOUR,
     DEFAULT_FINISH_DELAY_MINUTES,
     DEFAULT_MAINTENANCE_ALARM_VALUES,
     DEFAULT_MAINTENANCE_THRESHOLD,
@@ -72,6 +80,8 @@ from .const import (
     EVENT_CYCLE_STARTED,
     EVENT_MAINTENANCE_DUE,
     EVENT_PRODUCT_LOW,
+    EVENT_UTILITY_ALARM,
+    EVENT_UTILITY_ALARM_RECOVERED,
 )
 from .cycle import (
     COLD_ALARM_DOOR,
@@ -90,6 +100,8 @@ from .cycle import (
     parse_float,
     scheduled_candidate_entity_ids,
     product_alarm_state,
+    salt_alarm_state,
+    prune_starts,
     signal_from_binary,
     signal_from_power,
     signal_from_text,
@@ -134,6 +146,9 @@ class ApplianceCoordinator:
         self.products = ProductAlarmTracker()
         self.maintenance = ProductAlarmTracker()
         self.cold_alarms = ColdAlarmTracker()
+        self.utility_alarms = ColdAlarmTracker()
+        self.pump_starts: list[float] = []
+        self._pump_signal: bool | None = None
         self._listeners: list[Callable[[], None]] = []
         self._unsub: list[Callable[[], None]] = []
 
@@ -195,6 +210,13 @@ class ApplianceCoordinator:
             )
             for entity_id in self.product_entities
         }
+        now = dt_util.utcnow().timestamp()
+        self.pump_starts = prune_starts(self.pump_starts, now)
+        cfg["pump_starts_last_hour"] = len(self.pump_starts)
+        cfg["utility_alarm_kinds"] = [
+            kind for kind, st in self.utility_alarms.states.items()
+            if st.get("notified")
+        ]
         cfg["maintenance_alarm_states"] = {
             entity_id: maintenance_alarm_state(
                 self._raw_state(entity_id),
@@ -271,6 +293,12 @@ class ApplianceCoordinator:
         self.cold_alarms = ColdAlarmTracker.from_dict(
             stored.get("cold_alarms")
         )
+        self.utility_alarms = ColdAlarmTracker.from_dict(
+            stored.get("utility_alarms")
+        )
+        self.pump_starts = [
+            float(t) for t in (stored.get("pump_starts") or [])
+        ]
         watched = [
             self._entity(key)
             for key in (
@@ -280,6 +308,7 @@ class ApplianceCoordinator:
                 CONF_ENERGY_ENTITY,
                 CONF_DOOR_ENTITY,
                 CONF_TEMPERATURE_ENTITY,
+                CONF_SALT_LEVEL_ENTITY,
                 CONF_FINISH_ENTITY,
                 CONF_PROGRESS_ENTITY,
                 CONF_REMOTE_CONTROL_ENTITY,
@@ -316,6 +345,7 @@ class ApplianceCoordinator:
         # filtro; un episodio persistito oltre il ritardo (es. HA
         # spento a lungo) notifica subito, uno gia' notificato no.
         self._evaluate_cold_alarms()
+        self._evaluate_utility_alarms(seed=True)
         # Valutazione iniziale (es. ciclo gia' in corso all'avvio di HA).
         self._evaluate()
 
@@ -442,6 +472,7 @@ class ApplianceCoordinator:
         if entity_id in self.maintenance_entities:
             self._evaluate_maintenance(entity_id)
         self._evaluate_cold_alarms()
+        self._evaluate_utility_alarms()
         self._evaluate()
 
     @callback
@@ -451,6 +482,7 @@ class ApplianceCoordinator:
         self._after_events(events)
         # Il ritardo allarme scade anche senza cambi di stato.
         self._evaluate_cold_alarms()
+        self._evaluate_utility_alarms()
         if self.cfg.get(CONF_PRODUCT_REMINDER):
             due_products = self.products.reminders_due(now)
             due_maintenance = self.maintenance.reminders_due(now)
@@ -541,6 +573,8 @@ class ApplianceCoordinator:
                     "products": self.products.to_dict(),
                     "maintenance": self.maintenance.to_dict(),
                     "cold_alarms": self.cold_alarms.to_dict(),
+                    "utility_alarms": self.utility_alarms.to_dict(),
+                    "pump_starts": self.pump_starts,
                 }
             )
         )
@@ -594,6 +628,8 @@ class ApplianceCoordinator:
             self._persist()
             self.hass.bus.async_fire(
                 EVENT_PRODUCT_LOW,
+    EVENT_UTILITY_ALARM,
+    EVENT_UTILITY_ALARM_RECOVERED,
                 self._event_data(
                     entity_id=entity_id,
                     friendly_name=self._friendly_name(entity_id),
@@ -731,6 +767,9 @@ class ApplianceCoordinator:
                     self._cold_delay_s(
                         CONF_DOOR_ALARM_DELAY,
                         DEFAULT_DOOR_ALARM_DELAY_MINUTES,
+    DEFAULT_SALT_ALARM_PCT,
+    DEFAULT_PUMP_LONG_RUN_MINUTES,
+    DEFAULT_PUMP_MAX_STARTS_HOUR,
                     ),
                 )
                 if event:
@@ -791,4 +830,116 @@ class ApplianceCoordinator:
                 if minutes >= 1:
                     message += f" da {minutes} min"
             message += "."
+        await self._async_notify("✅" if recovered else "⚠️", message)
+
+
+    # -- allarmi addolcitore / pompa risalita ---------------------------
+    @property
+    def _is_utility(self) -> bool:
+        return self.appliance_type in ("water_softener", "sewage_pump")
+
+    def _salt_level_pct(self) -> float | None:
+        return parse_float(self._state_of(CONF_SALT_LEVEL_ENTITY))
+
+    def _utility_value(self, key: str, default: float) -> float:
+        value = self.cfg.get(key)
+        return default if value is None else float(value)
+
+    def _evaluate_utility_alarms(self, seed: bool = False) -> None:
+        if not self._is_utility:
+            return
+        before = (self.utility_alarms.to_dict(), list(self.pump_starts))
+        now = dt_util.utcnow().timestamp()
+        if not self.cfg.get(CONF_NOTIFY_UTILITY_ALARM, True):
+            for kind in ("salt_low", "pump_long_run", "pump_frequent_starts"):
+                self.utility_alarms.reset(kind)
+        elif self.appliance_type == "water_softener":
+            if self._entity(CONF_SALT_LEVEL_ENTITY):
+                event = self.utility_alarms.update(
+                    "salt_low",
+                    salt_alarm_state(
+                        self._salt_level_pct(),
+                        self._utility_value(
+                            CONF_SALT_ALARM_PCT, DEFAULT_SALT_ALARM_PCT
+                        ),
+                    ),
+                    now,
+                    0,
+                )
+                if event and not seed:
+                    self._utility_alarm_event("salt_low", event)
+                elif event and seed:
+                    # Gia' basso all'avvio: segna notificato senza spam.
+                    pass
+            else:
+                self.utility_alarms.reset("salt_low")
+        else:
+            signal = self._signal()
+            if signal is True and self._pump_signal is False and not seed:
+                self.pump_starts.append(now)
+            if signal is not None:
+                self._pump_signal = signal
+            self.pump_starts = prune_starts(self.pump_starts, now)
+            long_minutes = self._utility_value(
+                CONF_PUMP_LONG_RUN_MINUTES, DEFAULT_PUMP_LONG_RUN_MINUTES
+            )
+            event = self.utility_alarms.update(
+                "pump_long_run", signal, now, max(long_minutes, 0) * 60
+            )
+            if event:
+                self._utility_alarm_event("pump_long_run", event)
+            max_starts = self._utility_value(
+                CONF_PUMP_MAX_STARTS_HOUR, DEFAULT_PUMP_MAX_STARTS_HOUR
+            )
+            frequent = (
+                len(self.pump_starts) > max_starts if max_starts > 0 else False
+            )
+            event = self.utility_alarms.update(
+                "pump_frequent_starts", frequent, now, 0
+            )
+            if event:
+                self._utility_alarm_event("pump_frequent_starts", event)
+        if (self.utility_alarms.to_dict(), list(self.pump_starts)) != before:
+            self._persist()
+            self._notify_listeners()
+
+    def _utility_alarm_event(self, kind: str, event: str) -> None:
+        recovered = event == COLD_EVENT_RECOVERED
+        self.hass.bus.async_fire(
+            EVENT_UTILITY_ALARM_RECOVERED if recovered else EVENT_UTILITY_ALARM,
+            self._event_data(kind=kind),
+        )
+        self.hass.async_create_task(
+            self._async_notify_utility_alarm(kind, recovered)
+        )
+
+    async def _async_notify_utility_alarm(
+        self, kind: str, recovered: bool
+    ) -> None:
+        if kind == "salt_low":
+            level = self._salt_level_pct()
+            threshold = self._utility_value(
+                CONF_SALT_ALARM_PCT, DEFAULT_SALT_ALARM_PCT
+            )
+            message = (
+                f"{self.name}: livello sale rientrato"
+                if recovered
+                else f"{self.name}: sale da rabboccare"
+            )
+            if level is not None:
+                message += f" ({level:.0f}%, soglia {threshold:.0f}%)"
+            message += "."
+        elif kind == "pump_long_run":
+            message = (
+                f"{self.name}: marcia terminata."
+                if recovered
+                else f"{self.name}: in marcia da troppo tempo."
+            )
+        else:
+            message = (
+                f"{self.name}: avviamenti rientrati nella norma."
+                if recovered
+                else f"{self.name}: avviamenti troppo frequenti "
+                f"({len(self.pump_starts)} nell'ultima ora)."
+            )
         await self._async_notify("✅" if recovered else "⚠️", message)
