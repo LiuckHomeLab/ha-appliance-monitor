@@ -217,11 +217,6 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
             ): _number(0, 240, "min"),
             vol.Required(
                 CONF_NOTIFY_COLD_ALARM,
-    CONF_SALT_LEVEL_ENTITY,
-    CONF_SALT_ALARM_PCT,
-    CONF_PUMP_LONG_RUN_MINUTES,
-    CONF_PUMP_MAX_STARTS_HOUR,
-    CONF_NOTIFY_UTILITY_ALARM,
                 default=defaults.get(CONF_NOTIFY_COLD_ALARM, True),
             ): selector.BooleanSelector(),
             _optional(CONF_SALT_LEVEL_ENTITY, defaults): _entity("sensor"),
