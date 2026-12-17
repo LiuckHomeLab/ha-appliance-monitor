@@ -1267,6 +1267,7 @@ class ApplianceCoverCard extends HTMLElement {
     const chipColor=moving?"#f59e0b":(open?"#ef4444":"#22c55e");
     const btn=(svc,label,bg,fg,dis)=>`<button data-cover="${svc}" ${dis?"disabled":""} style="border:0;border-radius:14px;padding:10px 6px;cursor:${dis?"default":"pointer"};font:inherit;font-weight:700;font-size:17px;opacity:${dis?.55:1};background:${bg};color:${fg}">${label}</button>`;
     const grey="var(--secondary-background-color)", greyFg="var(--secondary-text-color)";
+    const svgId=Math.random().toString(36).slice(2,8);
     this.innerHTML=`<ha-card style="border-radius:24px;padding:18px">
       <div style="display:flex;justify-content:space-between;align-items:flex-start">
         <div><div style="font-size:19px;font-weight:750">${esc(title)}</div>
@@ -1275,29 +1276,35 @@ class ApplianceCoverCard extends HTMLElement {
       </div>
       <div style="display:grid;grid-template-columns:1.35fr .85fr;gap:14px;align-items:stretch;margin-top:12px">
         <div style="display:flex;align-items:center">
-          <svg viewBox="0 0 200 150" style="width:100%;height:210px">
-            <defs><clipPath id="ac-garage-clip"><rect x="24" y="16" width="152" height="122" rx="8"/></clipPath>
-            <linearGradient id="ac-car-body" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#94a3b8"/><stop offset=".25" stop-color="#f8fafc"/><stop offset=".55" stop-color="#e2e8f0"/><stop offset="1" stop-color="#7c8da6"/></linearGradient>
-            <linearGradient id="ac-car-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0f2fe"/><stop offset=".5" stop-color="#7dd3fc"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
-            <rect x="24" y="16" width="152" height="122" rx="8" fill="#111827"/>
-            <g>
-              <ellipse cx="100" cy="137" rx="52" ry="5" fill="#000" opacity=".55"/>
-              <path d="M54 134 v-22 q0-11 11-14 l7-21 q3-8 12-8 h32 q9 0 12 8 l7 21 q11 3 11 14 v22 q0 6-6 6 h-8 q-6 0-6-6 v-6 H74 v6 q0 6-6 6 h-8 q-6 0-6-6 Z" fill="url(#ac-car-body)"/>
-              <path d="M65 98 q35-7 70 0 l2 12 q-37 6-74 0 Z" fill="#cbd5e1" opacity=".7"/>
-              <path d="M54 118 q46 7 92 0 v16 q0 6-6 6 h-8 q-6 0-6-6 v-6 H74 v6 q0 6-6 6 h-8 q-6 0-6-6 Z" fill="#64748b" opacity=".55"/>
-              <path d="M73 93 l6-18 q2-4 6-4 h30 q4 0 6 4 l6 18 Z" fill="url(#ac-car-glass)"/>
-              <path d="M82 72 l10 20 h-8 l-8-18 Z" fill="#fff" opacity=".45"/>
-              <path d="M60 106 q9-3 18-2 l-2 8 q-9 1-16-1 Z" fill="#fde68a"/>
-              <path d="M140 106 q-9-3-18-2 l2 8 q9 1 16-1 Z" fill="#fde68a"/>
-              <rect x="88" y="105" width="24" height="10" rx="3" fill="#475569"/>
-              <rect x="90" y="121" width="20" height="7" rx="2" fill="#fff"/>
-              <ellipse cx="50" cy="97" rx="8" ry="5" fill="#cbd5e1"/><ellipse cx="150" cy="97" rx="8" ry="5" fill="#94a3b8"/>
+          <svg viewBox="0 0 320 220" role="img" aria-label="${esc(title)}" style="width:100%;height:210px">
+            <defs>
+              <linearGradient id="ac-door-${svgId}" x1="0" x2="1"><stop offset="0" stop-color="#9fb0c5"/><stop offset=".22" stop-color="#f8fafc"/><stop offset=".58" stop-color="#dbe4f0"/><stop offset="1" stop-color="#7c8da6"/></linearGradient>
+              <linearGradient id="ac-interior-${svgId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a0e16"/><stop offset="1" stop-color="#1a2334"/></linearGradient>
+              <clipPath id="ac-garage-clip-${svgId}"><rect x="62" y="42" width="196" height="138" rx="7"/></clipPath>
+            </defs>
+            <rect x="52" y="32" width="216" height="158" rx="10" fill="#3b4a61"/>
+            <g clip-path="url(#ac-garage-clip-${svgId})">
+              <rect x="62" y="42" width="196" height="138" fill="url(#ac-interior-${svgId})"/>
+              <path d="M62 180 L104 142 H216 L258 180 Z" fill="#131a26"/>
+              <g aria-label="Scaffali e scatole">
+                <rect x="76" y="86" width="72" height="66" rx="3" fill="#1b2434" stroke="#33415c" stroke-width="2"/>
+                <path d="M76 108 H148 M76 130 H148" stroke="#33415c" stroke-width="3"/>
+                <rect x="82" y="92" width="26" height="14" rx="2" fill="#b45309"/><rect x="112" y="94" width="30" height="12" rx="2" fill="#475569"/>
+                <rect x="84" y="114" width="34" height="14" rx="2" fill="#7c5a2e"/><rect x="122" y="116" width="20" height="12" rx="2" fill="#0f766e"/>
+                <rect x="82" y="136" width="28" height="14" rx="2" fill="#334155"/><rect x="114" y="134" width="30" height="16" rx="2" fill="#92400e"/>
+                <rect x="196" y="118" width="44" height="34" rx="3" fill="#7c5a2e"/>
+                <path d="M196 130 H240 M218 118 V152" stroke="#5b421f" stroke-width="3"/>
+                <rect x="206" y="98" width="32" height="20" rx="3" fill="#475569"/>
+              </g>
+              <g id="ac-panels">
+              ${[0,1,2,3].map(i=>`<g><rect x="66" y="${46+i*34}" width="188" height="32" rx="5" fill="url(#ac-door-${svgId})"/>
+                <rect x="66" y="${46+i*34}" width="188" height="8" rx="4" fill="#fff" opacity=".7"/>
+                <rect x="66" y="${72+i*34}" width="188" height="3" fill="#8ea2ba"/>
+                ${i===0?[0,1,2,3].map(j=>`<rect x="${82+j*45}" y="54" width="34" height="16" rx="3" fill="#7dd3fc" stroke="#e0f2fe" stroke-width="2"/>`).join(""):""}
+                ${i===3?`<rect x="146" y="160" width="28" height="6" rx="3" fill="#475569"/>`:""}</g>`).join("")}
+              </g>
             </g>
-            <g clip-path="url(#ac-garage-clip)"><g id="ac-panels">
-              ${[0,1,2,3].map(i=>`<g><rect x="28" y="${20+i*29}" width="144" height="27" rx="5" fill="#dbe4f0"/><rect x="28" y="${20+i*29}" width="144" height="9" rx="4" fill="#f8fafc"/><rect x="28" y="${40+i*29}" width="144" height="4" fill="#b6c3d9"/>
-                ${i===0?[0,1,2,3].map(j=>`<rect x="${40+j*34}" y="26" width="26" height="13" rx="3" fill="#93c5fd"/>`).join(""):""}</g>`).join("")}
-            </g></g>
-            <line x1="18" y1="140" x2="182" y2="140" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+            <rect x="52" y="186" width="216" height="5" rx="2.5" fill="${chipColor}"/>
           </svg>
         </div>
         <div style="display:grid;grid-template-rows:repeat(${canStop?3:2},1fr);gap:9px">
@@ -1313,7 +1320,7 @@ class ApplianceCoverCard extends HTMLElement {
     const chip=this.querySelector("#ac-chip"), sub=this.querySelector("#ac-sub");
     const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
     if(!moving){
-      panels.setAttribute("transform",`translate(0 ${open?-112:0})`);
+      panels.setAttribute("transform",`translate(0 ${open?-104:0})`);
       return;
     }
     const t0=st&&st.last_changed?Date.parse(st.last_changed):Date.now();
@@ -1321,7 +1328,7 @@ class ApplianceCoverCard extends HTMLElement {
       const elapsed=(Date.now()-t0)/1000;
       const frac=Math.min(1,Math.max(0,elapsed/dur));
       const prog=state==="opening"?ease(frac):1-ease(frac);
-      panels.setAttribute("transform",`translate(0 ${-112*prog})`);
+      panels.setAttribute("transform",`translate(0 ${-104*prog})`);
       const left=Math.max(0,Math.ceil(dur-elapsed));
       const word=state==="opening"?"IN APERTURA…":"IN CHIUSURA…";
       chip.textContent=`● ${word} ${left} s`;
