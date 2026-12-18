@@ -119,6 +119,30 @@ function forecastConversion(id,friendly,state,unit,lang,config){
 }
 const langOf=(hass)=>(hass?.language||"en").startsWith("it")?"it":"en";
 
+/* Firma di render: ricostruisci il DOM solo se cambia cio' che la card
+ * mostra. Senza, ogni aggiornamento hass (anche di entita' estranee)
+ * sostituisce la card e il browser perde l'ancora di scroll. */
+const amSig=(v)=>{try{return JSON.stringify(v);}catch(e){return String(v);}};
+function amEntitySig(hass,id){
+  const s=id?hass?.states[id]:undefined;
+  return s?[s.state,s.attributes,s.last_changed]:null;
+}
+function amEntitiesSig(hass,ids){
+  return [...new Set((ids||[]).filter(Boolean))]
+    .map(id=>[id,amEntitySig(hass,id)]);
+}
+/* Id entita' citati in config/attributi (info, comandi, controlli...). */
+function amReferencedIds(value,out=new Set()){
+  if(typeof value==="string"){
+    if(/^[a-z_]+\.[a-z0-9_]+$/.test(value)) out.add(value);
+  }else if(Array.isArray(value)){
+    value.forEach(v=>amReferencedIds(v,out));
+  }else if(value&&typeof value==="object"){
+    Object.values(value).forEach(v=>amReferencedIds(v,out));
+  }
+  return out;
+}
+
 /* Illustrazioni dettagliate integrate, stesso stile per tutti i tipi:
  * gradiente corpo, vetro scuro, dettagli interni, animazioni in running. */
 function illustration(type, running, uid){
@@ -238,7 +262,7 @@ function illustration(type, running, uid){
 class ApplianceMonitorCard extends HTMLElement {
   setConfig(config){
     if(!config.entity) throw new Error("entity obbligatoria / required");
-    this._config=config; this._expanded=false; this._confirmStop=false;
+    this._config=config; this._expanded=false; this._confirmStop=false; this._sig=null;
     this._uid=Math.random().toString(36).slice(2,8);
   }
   set hass(hass){ this._hass=hass; this._render(); }
@@ -359,6 +383,14 @@ class ApplianceMonitorCard extends HTMLElement {
     if(!this._hass||!this._config) return;
     const st=this._hass.states[this._config.entity];
     const lang=(this._hass.language||"en").startsWith("it")?"it":"en";
+    const refs=amReferencedIds(this._config);
+    if(st) amReferencedIds(st.attributes,refs);
+    // cycle_started_at: il tempo trascorso si aggiorna al minuto.
+    const sig=amSig([this._config,lang,amEntitiesSig(this._hass,[...refs]),
+      !!this._confirmStop,!!this._localPaused,
+      st?.attributes?.cycle_started_at?Math.floor(Date.now()/60000):null]);
+    if(sig===this._sig) return;
+    this._sig=sig;
     const t=TEXT[lang];
     if(!st){ this.innerHTML=`<ha-card><div style="padding:16px">Entità non trovata: ${esc(this._config.entity)}</div></ha-card>`; return; }
     const attrs=st.attributes||{}, state=st.state, running=state==="running";
@@ -764,6 +796,7 @@ class ApplianceClimateCard extends HTMLElement {
   setConfig(config){
     if(!config.entity) throw new Error("entity obbligatoria / required");
     this._config=config;
+    this._sig=null;
     this._uid=Math.random().toString(36).slice(2,8);
   }
   set hass(hass){ this._hass=hass; this._render(); }
@@ -885,8 +918,15 @@ class ApplianceClimateCard extends HTMLElement {
   _render(){
     if(!this._hass||!this._config) return;
     const lang=(this._hass.language||"en").startsWith("it")?"it":"en";
-    const t=CLIMATE_TEXT[lang];
     const st=this._hass.states[this._config.entity];
+    const info=Array.isArray(this._config.info_entities)
+      ?this._config.info_entities.filter(Boolean):[];
+    const sig=amSig([this._config,lang,
+      amEntitiesSig(this._hass,[this._config.entity,
+        st?.attributes?.power_entity,...info])]);
+    if(sig===this._sig) return;
+    this._sig=sig;
+    const t=CLIMATE_TEXT[lang];
     if(!st){ this.innerHTML=`<ha-card><div style="padding:16px">Entità non trovata: ${esc(this._config.entity)}</div></ha-card>`; return; }
     const attrs=st.attributes||{}, mode=st.state;
     const color=CLIMATE_COLORS[mode]||"#94a3b8";
@@ -900,7 +940,7 @@ class ApplianceClimateCard extends HTMLElement {
     const display=targetOff?"--°":`${Math.round(Number(target))}°`;
     const order=["off","fan_only","dry","cool","heat","auto","heat_cool"];
     const modes=order.filter(m=>(attrs.hvac_modes||[]).includes(m));
-    const info=Array.isArray(this._config.info_entities)
+    const infoIds=Array.isArray(this._config.info_entities)
       ?this._config.info_entities.filter(Boolean):[];
     // Niente riquadri di default che duplicano controlli: modalità e
     // target sono già in stato/pill/stepper, ventola e oscillazione
@@ -911,12 +951,12 @@ class ApplianceClimateCard extends HTMLElement {
         ?this._metric(t.fan,t.fanModes[attrs.fan_mode]||attrs.fan_mode):"",
       attrs.swing_mode!=null&&!((attrs.swing_modes||[]).length>1)
         ?this._metric(t.swing,t.swingModes[attrs.swing_mode]||attrs.swing_mode):"",
-      ...info.filter(id=>!["binary_sensor","switch"].includes(id.split(".")[0]))
+      ...infoIds.filter(id=>!["binary_sensor","switch"].includes(id.split(".")[0]))
         .map(id=>this._infoMetric(id)),
     ].join("");
     const chips=[
       `<span class="ac-chip" style="background:${color}26;color:${color}">${mode==="off"?"○":"●"} ${esc(t.modeLong[mode]||mode)}</span>`,
-      ...info.filter(id=>["binary_sensor","switch"].includes(id.split(".")[0]))
+      ...infoIds.filter(id=>["binary_sensor","switch"].includes(id.split(".")[0]))
         .map(id=>this._infoChip(id,t)),
     ].join("");
     const presets=Array.isArray(attrs.preset_modes)?attrs.preset_modes:[];
@@ -1120,6 +1160,7 @@ class ApplianceHomeCard extends HTMLElement {
   setConfig(config){
     if(!config.entity) throw new Error("entity obbligatoria / required");
     this._config=config;
+    this._sig=null;
   }
   set hass(hass){ this._hass=hass; this._render(); }
   getCardSize(){ return 3; }
@@ -1134,6 +1175,10 @@ class ApplianceHomeCard extends HTMLElement {
     return HOME_TEXT[lang]||HOME_TEXT.en; }
   _render(){
     if(!this._hass||!this._config) return;
+    const sig=amSig([this._config,langOf(this._hass),
+      amEntitySig(this._hass,this._config.entity)]);
+    if(sig===this._sig) return;
+    this._sig=sig;
     const t=this._t();
     const st=this._hass.states[this._config.entity];
     const a=(st&&st.attributes)||{};
@@ -1253,8 +1298,9 @@ class ApplianceCoverCard extends HTMLElement {
     const dur=this._duration(st);
     // Firma: ricostruisci il DOM solo se cambia stato/inizio movimento,
     // altrimenti gli aggiornamenti hass riavvierebbero l'animazione.
-    const sig=[state,st?st.last_changed:"",dur,
-      st?st.attributes.supported_features:""].join("|");
+    const sig=amSig([this._config,state,st?st.last_changed:"",
+      st?st.attributes?.friendly_name:"",dur,
+      st?st.attributes.supported_features:""]);
     if(sig===this._sig) return;
     this._sig=sig;
     if(this._raf) cancelAnimationFrame(this._raf);
