@@ -30,6 +30,8 @@ async def async_setup_entry(
         entities.append(ApplianceSensorOfflineBinarySensor(coordinator))
     if coordinator.maintenance_tasks:
         entities.append(ApplianceMaintenanceDueBinarySensor(coordinator))
+    if coordinator.learning_enabled:
+        entities.append(ApplianceCycleAnomalyBinarySensor(coordinator))
     async_add_entities(entities)
 
 
@@ -117,3 +119,36 @@ class ApplianceMaintenanceDueBinarySensor(
     @property
     def extra_state_attributes(self) -> dict:
         return {"tasks": self.coordinator.maintenance_tasks_status()}
+
+
+class ApplianceCycleAnomalyBinarySensor(ApplianceEntity, BinarySensorEntity):
+    """Problema: ultimo ciclo fuori dalla banda appresa.
+
+    Resta acceso finche' un ciclo successivo rientra nella banda
+    (o finche' non ci sono anomalie registrate). Mai acceso con
+    campioni insufficienti per la metrica.
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_icon = "mdi:chart-bell-curve-cumulative"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "cycle_anomaly", "ciclo_anomalo")
+
+    @property
+    def is_on(self) -> bool:
+        result = self.coordinator.cycle_stats.last_result or {}
+        return bool(result.get("anomaly"))
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        result = self.coordinator.cycle_stats.last_result or {}
+        return {
+            "program": result.get("program"),
+            "duration_s": result.get("duration_s"),
+            "energy_kwh": result.get("energy_kwh"),
+            "anomalies": result.get("anomalies") or [],
+            "anomaly_min_samples": (
+                self.coordinator.learning_status()["anomaly_min_samples"]
+            ),
+        }

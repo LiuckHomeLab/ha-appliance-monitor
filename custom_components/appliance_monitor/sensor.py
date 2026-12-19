@@ -50,6 +50,10 @@ async def async_setup_entry(
         ApplianceStateSensor(coordinator),
         ApplianceTotalCyclesSensor(coordinator),
         ApplianceLastDurationSensor(coordinator),
+        # v0.6.0: previsione fine (nativa o appresa) e profilo
+        # abituale appreso per programma.
+        AppliancePredictedFinishSensor(coordinator),
+        ApplianceTypicalDurationSensor(coordinator),
     ]
     if coordinator.energy_configured:
         entities.append(ApplianceCycleEnergySensor(coordinator))
@@ -57,6 +61,10 @@ async def async_setup_entry(
         # Costo ultimo ciclo: valore ignoto (None) finche' mancano
         # energia misurata o tariffa (locale o globale Casa).
         entities.append(ApplianceLastCostSensor(coordinator))
+        # v0.6.0: energia/costo mese corrente (precedente e base di
+        # calcolo negli attributi).
+        entities.append(ApplianceMonthlyEnergySensor(coordinator))
+        entities.append(ApplianceMonthlyCostSensor(coordinator))
     for task in coordinator.maintenance_tasks:
         entities.append(ApplianceMaintenanceTaskSensor(coordinator, task))
     if coordinator.finish_configured:
@@ -227,6 +235,10 @@ class ApplianceMaintenanceTaskSensor(ApplianceEntity, SensorEntity):
             f"maintenance_task_{task.slot}",
             f"manutenzione_{task.slot}",
         )
+        if task.interval_days <= 0:
+            # Solo intervallo in cicli: il valore sono i cicli
+            # rimanenti, non i giorni.
+            self._attr_native_unit_of_measurement = "cicli"
         # Nome dal compito configurato dall'utente, via placeholder.
         self._attr_translation_key = "maintenance_task"
         self._attr_translation_placeholders = {"task": task.name}
@@ -240,7 +252,11 @@ class ApplianceMaintenanceTaskSensor(ApplianceEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         status = self._status()
-        return status["days_left"] if status else None
+        if not status:
+            return None
+        if self._task.interval_days <= 0:
+            return status["cycles_left"]
+        return status["days_left"]
 
     @property
     def extra_state_attributes(self) -> dict:
@@ -251,16 +267,160 @@ class ApplianceMaintenanceTaskSensor(ApplianceEntity, SensorEntity):
             "task": status["name"],
             "slot": status["slot"],
             "interval_days": status["interval_days"],
+            "interval_cycles": status["interval_cycles"],
+            "days_left": status["days_left"],
+            "cycles_since": status["cycles_since"],
+            "cycles_left": status["cycles_left"],
+            "total_cycles": status["total_cycles"],
             "due": status["due"],
+            "due_reason": status["due_reason"],
         }
         if status["last_done"]:
             attrs["last_done"] = datetime.fromtimestamp(
                 status["last_done"], tz=timezone.utc
             ).isoformat()
-        attrs["next_due"] = datetime.fromtimestamp(
-            status["due_at"], tz=timezone.utc
-        ).isoformat()
+        if status["due_at"]:
+            attrs["next_due"] = datetime.fromtimestamp(
+                status["due_at"], tz=timezone.utc
+            ).isoformat()
         return attrs
+
+
+class AppliancePredictedFinishSensor(ApplianceEntity, SensorEntity):
+    """Fine prevista: ETA nativa se interpretabile, altrimenti
+    inizio + durata abituale appresa per il programma. Ignota
+    (None) a riposo o senza campioni sufficienti: mai inventata."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:clock-end-outline"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "predicted_finish", "fine_prevista")
+
+    @property
+    def native_value(self) -> datetime | None:
+        status = self.coordinator.predicted_finish_status()
+        if not status:
+            return None
+        return datetime.fromtimestamp(
+            status["finish_at"], tz=timezone.utc
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        status = self.coordinator.predicted_finish_status() or {}
+        return {
+            key: status.get(key)
+            for key in (
+                "source",
+                "native_raw",
+                "remaining_min",
+                "overdue",
+                "typical_duration_s",
+                "samples",
+                "confidence",
+                "program",
+            )
+        }
+
+
+class ApplianceTypicalDurationSensor(ApplianceEntity, SensorEntity):
+    """Durata abituale appresa (mediana) del programma corrente,
+    con campioni/confidenza e profili di tutti i programmi."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_icon = "mdi:chart-timeline-variant"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(
+            coordinator, "typical_duration", "durata_abituale"
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        profile = self.coordinator.cycle_stats.profile_status()
+        return profile["typical_duration_min"]
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        learning = self.coordinator.learning_status()
+        return {
+            "enabled": learning["enabled"],
+            "program_entity": learning["program_entity"],
+            "current_program": learning["current_program"],
+            "current_profile": learning["current_profile"],
+            "programs": learning["programs"],
+            "last_result": learning["last_result"],
+            "anomaly_min_samples": learning["anomaly_min_samples"],
+        }
+
+
+class ApplianceMonthlyEnergySensor(ApplianceEntity, SensorEntity):
+    """Energia mese corrente dai delta del contatore cumulativo."""
+
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_icon = "mdi:calendar-month-outline"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(
+            coordinator, "monthly_energy", "energia_mese_corrente"
+        )
+
+    @property
+    def native_value(self) -> float:
+        return self.coordinator.monthly_status()["current"]["energy_kwh"]
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return _monthly_attrs(self.coordinator)
+
+
+class ApplianceMonthlyCostSensor(ApplianceEntity, SensorEntity):
+    """Costo mese corrente (tariffa locale o globale Casa; ignoto
+    senza tariffa), mese precedente e base negli attributi."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "EUR"
+    _attr_icon = "mdi:cash-clock"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(
+            coordinator, "monthly_cost", "costo_mese_corrente"
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.monthly_cost_eur
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return _monthly_attrs(self.coordinator)
+
+
+def _monthly_attrs(coordinator: ApplianceCoordinator) -> dict:
+    status = coordinator.monthly_status()
+    attrs = {
+        "current_month": status["current"]["month"],
+        "current_energy_kwh": status["current"]["energy_kwh"],
+        "current_cost_eur": status["current"]["cost_eur"],
+        "current_deltas": status["current"]["deltas"],
+        "previous_month": status["previous"]["month"],
+        "previous_energy_kwh": status["previous"]["energy_kwh"],
+        "previous_cost_eur": status["previous"]["cost_eur"],
+        "previous_deltas": status["previous"]["deltas"],
+        "energy_price_eur_kwh": status["energy_price_eur_kwh"],
+        "energy_entity": status["energy_entity"],
+        # Denominatore/base dichiarati, mai impliciti.
+        "basis": status["basis"],
+    }
+    for key in ("tracking_since", "last_reading_at"):
+        if status.get(key):
+            attrs[key] = datetime.fromtimestamp(
+                status[key], tz=timezone.utc
+            ).isoformat()
+    return attrs
 
 
 class ClimateStateSensor(ApplianceEntity, SensorEntity):

@@ -18,6 +18,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_ANOMALY_DURATION_TOLERANCE_PCT,
+    CONF_ANOMALY_ENERGY_TOLERANCE_PCT,
+    CONF_ANOMALY_MIN_SAMPLES,
+    CONF_ANOMALY_NOTIFY,
     CONF_CONTROL_ENTITIES,
     CONF_ENERGY_PRICE_EUR_KWH,
     CONF_ENTRY_KIND,
@@ -47,6 +51,12 @@ from .const import (
     CONF_FINISH_DELAY,
     CONF_FINISH_ENTITY,
     CONF_INFO_ENTITIES,
+    CONF_LEARNING_ENABLED,
+    CONF_PROGRAM_ENTITY,
+    DEFAULT_ANOMALY_DURATION_TOLERANCE_PCT,
+    DEFAULT_ANOMALY_ENERGY_TOLERANCE_PCT,
+    DEFAULT_ANOMALY_MIN_SAMPLES,
+    EVENT_CYCLE_ANOMALY,
     CONF_MAINTENANCE_ALARM_VALUES,
     CONF_MAINTENANCE_ENTITIES,
     CONF_MAINTENANCE_THRESHOLD,
@@ -96,6 +106,7 @@ from .const import (
     EVENT_UTILITY_ALARM,
     EVENT_UTILITY_ALARM_RECOVERED,
 )
+from .learning import CycleStatsTracker, MonthlyEnergyTracker
 from .monitoring import (
     OFFLINE_EVENT_RECOVERED,
     MaintenanceTaskTracker,
@@ -173,6 +184,8 @@ class ApplianceCoordinator:
         self.pump_starts: list[float] = []
         self.offline = OfflineTracker()
         self.maintenance_tasks_tracker = MaintenanceTaskTracker()
+        self.cycle_stats = CycleStatsTracker()
+        self.monthly_energy = MonthlyEnergyTracker()
         self._pump_signal: bool | None = None
         self._listeners: list[Callable[[], None]] = []
         self._unsub: list[Callable[[], None]] = []
@@ -248,6 +261,14 @@ class ApplianceCoordinator:
         cfg["energy_price_eur_kwh"] = self.energy_price_eur_kwh
         cfg["last_cycle_cost_eur"] = self.last_cycle_cost_eur
         cfg["current_cycle_cost_eur"] = self.current_cycle_cost_eur
+        # v0.6.0: apprendimento/anomalie/previsione/mensile per card
+        # e automazioni (la card esistente ignora gli extra).
+        cfg["learning"] = self.learning_status()
+        cfg["predicted_finish"] = self.predicted_finish_status()
+        cfg["monthly_energy"] = self.monthly_status()
+        cfg["last_cycle_anomaly"] = bool(
+            (self.cycle_stats.last_result or {}).get("anomaly")
+        )
         cfg["maintenance_alarm_states"] = {
             entity_id: maintenance_alarm_state(
                 self._raw_state(entity_id),
@@ -355,25 +376,172 @@ class ApplianceCoordinator:
     def maintenance_tasks_status(self) -> list[dict]:
         now = dt_util.utcnow().timestamp()
         tracker = self.maintenance_tasks_tracker
+        total = self.tracker.total_cycles
         return [
             {
                 "slot": task.slot,
                 "name": task.name,
                 "interval_days": task.interval_days,
+                "interval_cycles": task.interval_cycles,
                 "last_done": tracker.last_done(task.slot),
                 "due_at": tracker.due_at(task, now),
                 "days_left": tracker.days_left(task, now),
-                "due": tracker.is_due(task, now),
+                "cycles_since": tracker.cycles_since(task, now, total),
+                "cycles_left": tracker.cycles_left(task, now, total),
+                "total_cycles": total,
+                "due": tracker.is_due(task, now, total),
+                "due_reason": tracker.due_reason(task, now, total),
             }
             for task in self.maintenance_tasks
         ]
 
     def mark_maintenance_done(self, slot: int) -> None:
+        # Azzera sia il conto in giorni sia quello in cicli.
         self.maintenance_tasks_tracker.mark_done(
-            slot, dt_util.utcnow().timestamp()
+            slot,
+            dt_util.utcnow().timestamp(),
+            self.tracker.total_cycles,
         )
         self._persist()
         self._notify_listeners()
+
+    # -- v0.6.0: apprendimento / anomalie / previsione / mensile ------
+    @property
+    def learning_enabled(self) -> bool:
+        return bool(self.cfg.get(CONF_LEARNING_ENABLED, True))
+
+    @property
+    def program_entity(self) -> str | None:
+        return self._entity(CONF_PROGRAM_ENTITY)
+
+    @property
+    def program_label(self) -> str | None:
+        if not self.program_entity:
+            return None
+        value = self._state_of(CONF_PROGRAM_ENTITY)
+        if not value or value.strip().lower() in (
+            "unavailable",
+            "unknown",
+            "none",
+            "",
+        ):
+            return None
+        return value.strip()
+
+    def _anomaly_min_samples(self) -> int:
+        value = self.cfg.get(CONF_ANOMALY_MIN_SAMPLES)
+        try:
+            return max(int(float(value)), 1) if value is not None else (
+                DEFAULT_ANOMALY_MIN_SAMPLES
+            )
+        except (TypeError, ValueError):
+            return DEFAULT_ANOMALY_MIN_SAMPLES
+
+    def _anomaly_tolerance(self, key: str, default: float) -> float:
+        value = self.cfg.get(key)
+        try:
+            return max(float(value), 0.0) if value is not None else default
+        except (TypeError, ValueError):
+            return default
+
+    def learning_status(self) -> dict:
+        return {
+            "enabled": self.learning_enabled,
+            "program_entity": self.program_entity,
+            "current_program": self.cycle_stats.current_program_label,
+            "current_profile": self.cycle_stats.profile_status(),
+            "programs": self.cycle_stats.all_profiles_status(),
+            "last_result": self.cycle_stats.last_result,
+            "anomaly_min_samples": self._anomaly_min_samples(),
+        }
+
+    def _native_finish(self) -> tuple[float | None, str | None]:
+        """ETA nativa: (epoch se interpretabile, valore grezzo).
+
+        Interpretabile = timestamp ISO o epoch numerico. Un valore
+        valido ma non interpretabile (es. "64 min") resta grezzo:
+        la previsione appresa fa da ripiego dichiarato.
+        """
+        raw = self._state_of(CONF_FINISH_ENTITY)
+        if not raw or raw.strip().lower() in (
+            "unavailable",
+            "unknown",
+            "none",
+            "",
+        ):
+            return None, None
+        parsed = dt_util.parse_datetime(raw.strip())
+        if parsed is not None:
+            return parsed.timestamp(), raw
+        numeric = parse_float(raw)
+        if numeric is not None and numeric > 1_000_000_000:
+            return numeric, raw
+        return None, raw
+
+    def predicted_finish_status(self) -> dict | None:
+        """Fine prevista: ETA nativa se c'e', altrimenti appresa."""
+        if self.tracker.state not in ("running", "paused"):
+            return None
+        now = dt_util.utcnow().timestamp()
+        native_epoch, native_raw = self._native_finish()
+        if native_epoch is not None:
+            return {
+                "finish_at": native_epoch,
+                "source": "native",
+                "native_raw": native_raw,
+                "remaining_min": max(
+                    round((native_epoch - now) / 60), 0
+                ),
+                "overdue": native_epoch < now,
+                "program": self.cycle_stats.current_program_label,
+            }
+        learned = None
+        if self.learning_enabled:
+            learned = self.cycle_stats.predicted_finish(
+                self.tracker.cycle_started_at
+                if self.tracker.start_known
+                else None
+            )
+        if learned is None:
+            return None
+        source = learned["source"]
+        if native_raw:
+            source = "learned_native_unparsed"
+        return {
+            **learned,
+            "source": source,
+            "native_raw": native_raw,
+            "remaining_min": max(
+                round((learned["finish_at"] - now) / 60), 0
+            ),
+            "overdue": learned["finish_at"] < now,
+        }
+
+    def monthly_status(self) -> dict:
+        month_key = dt_util.now().strftime("%Y-%m")
+        status = self.monthly_energy.status(month_key)
+        price = self.energy_price_eur_kwh
+        for period in ("current", "previous"):
+            status[period]["cost_eur"] = cycle_cost_eur(
+                status[period]["energy_kwh"], price
+            )
+        status["energy_price_eur_kwh"] = price
+        status["energy_entity"] = self._entity(CONF_ENERGY_ENTITY)
+        return status
+
+    @property
+    def monthly_cost_eur(self) -> float | None:
+        return self.monthly_status()["current"]["cost_eur"]
+
+    def _update_monthly_energy(self) -> None:
+        if not self.energy_configured:
+            return
+        if self.monthly_energy.update(
+            self._energy_kwh(),
+            dt_util.utcnow().timestamp(),
+            dt_util.now().strftime("%Y-%m"),
+        ):
+            self._persist()
 
     def _maintenance_alarm_values(self) -> list[str]:
         raw = self.cfg.get(CONF_MAINTENANCE_ALARM_VALUES)
@@ -427,6 +595,12 @@ class ApplianceCoordinator:
         self.maintenance_tasks_tracker = MaintenanceTaskTracker.from_dict(
             stored.get("maintenance_tasks")
         )
+        self.cycle_stats = CycleStatsTracker.from_dict(
+            stored.get("cycle_stats")
+        )
+        self.monthly_energy = MonthlyEnergyTracker.from_dict(
+            stored.get("monthly_energy")
+        )
         watched = [
             self._entity(key)
             for key in (
@@ -440,6 +614,7 @@ class ApplianceCoordinator:
                 CONF_FINISH_ENTITY,
                 CONF_PROGRESS_ENTITY,
                 CONF_REMOTE_CONTROL_ENTITY,
+                CONF_PROGRAM_ENTITY,
             )
         ]
         watched = [e for e in watched if e]
@@ -613,6 +788,7 @@ class ApplianceCoordinator:
     @callback
     def _handle_tick(self, _now) -> None:
         now = dt_util.utcnow().timestamp()
+        self._update_monthly_energy()
         events = self.tracker.tick(now, self._energy_kwh())
         self._after_events(events)
         # Il ritardo allarme scade anche senza cambi di stato.
@@ -635,6 +811,7 @@ class ApplianceCoordinator:
                     )
 
     def _evaluate(self) -> None:
+        self._update_monthly_energy()
         previous = self.tracker.state
         previous_baseline = (
             self.tracker.scheduled_energy,
@@ -648,6 +825,15 @@ class ApplianceCoordinator:
             paused=self.paused and not self.scheduled,
             scheduled=self.scheduled,
         )
+        if self.learning_enabled and self.tracker.state in (
+            "scheduled",
+            "running",
+            "paused",
+        ):
+            # Programma del ciclo (anche in partenza ritardata: e'
+            # gia' quello scelto). Persistito per i riavvii.
+            if self.cycle_stats.note_current_program(self.program_label):
+                self._persist()
         if (
             self.tracker.state != previous
             or previous_baseline
@@ -672,6 +858,25 @@ class ApplianceCoordinator:
                 if self.cfg.get(CONF_NOTIFY_START):
                     self.hass.async_create_task(self._async_notify_started())
             if EVENT_FINISHED in events:
+                result = None
+                if self.learning_enabled:
+                    # Anomalie contro il profilo appreso PRIMA di
+                    # aggiungere questo campione; poi apprende.
+                    result = self.cycle_stats.record_cycle(
+                        self.tracker.last_cycle_duration_s,
+                        self.tracker.last_cycle_energy_kwh,
+                        dt_util.utcnow().timestamp(),
+                        min_samples=self._anomaly_min_samples(),
+                        duration_tolerance_pct=self._anomaly_tolerance(
+                            CONF_ANOMALY_DURATION_TOLERANCE_PCT,
+                            DEFAULT_ANOMALY_DURATION_TOLERANCE_PCT,
+                        ),
+                        energy_tolerance_pct=self._anomaly_tolerance(
+                            CONF_ANOMALY_ENERGY_TOLERANCE_PCT,
+                            DEFAULT_ANOMALY_ENERGY_TOLERANCE_PCT,
+                        ),
+                    )
+                    self._persist()
                 self.hass.bus.async_fire(
                     EVENT_CYCLE_FINISHED,
                     self._event_data(
@@ -680,10 +885,29 @@ class ApplianceCoordinator:
                         total_cycles=self.tracker.total_cycles,
                         cost_eur=self.last_cycle_cost_eur,
                         energy_price_eur_kwh=self.energy_price_eur_kwh,
+                        program=(result or {}).get("program"),
+                        anomalies=(result or {}).get("anomalies") or [],
                     ),
                 )
+                if result and result.get("anomaly"):
+                    self.hass.bus.async_fire(
+                        EVENT_CYCLE_ANOMALY,
+                        self._event_data(
+                            program=result.get("program"),
+                            duration_s=result.get("duration_s"),
+                            energy_kwh=result.get("energy_kwh"),
+                            anomalies=result.get("anomalies"),
+                        ),
+                    )
+                    if self.cfg.get(CONF_ANOMALY_NOTIFY, True):
+                        self.hass.async_create_task(
+                            self._async_notify_anomaly(result)
+                        )
                 if self._notify_finish_enabled():
                     self.hass.async_create_task(self._async_notify_finished())
+                # Scadenza manutenzione per cicli: subito a fine
+                # ciclo, senza aspettare il tick periodico.
+                self._evaluate_maintenance_tasks()
         self._notify_listeners()
 
     def _event_data(self, **extra) -> dict:
@@ -718,6 +942,8 @@ class ApplianceCoordinator:
                     "maintenance_tasks": (
                         self.maintenance_tasks_tracker.to_dict()
                     ),
+                    "cycle_stats": self.cycle_stats.to_dict(),
+                    "monthly_energy": self.monthly_energy.to_dict(),
                 }
             )
         )
@@ -764,6 +990,28 @@ class ApplianceCoordinator:
                 + " €."
             )
         await self._async_notify("✅", message)
+
+    async def _async_notify_anomaly(self, result: dict) -> None:
+        parts = []
+        for anomaly in result.get("anomalies") or []:
+            if anomaly["kind"] == "duration":
+                parts.append(
+                    "durata "
+                    f"{round(anomaly['value'] / 60)} min contro "
+                    f"{round(anomaly['typical'] / 60)} min abituali"
+                )
+            else:
+                parts.append(
+                    "energia "
+                    f"{anomaly['value']:.2f} kWh contro "
+                    f"{anomaly['typical']:.2f} kWh abituali"
+                )
+        program = result.get("program")
+        message = f"{self.name}: ciclo anomalo"
+        if program:
+            message += f" ({program})"
+        message += " — " + "; ".join(parts) + "."
+        await self._async_notify("⚠️", message)
 
     # -- mancanza prodotti -----------------------------------------------
     def _evaluate_product(self, entity_id: str, seed: bool = False) -> None:
@@ -1172,14 +1420,27 @@ class ApplianceCoordinator:
         before = self.maintenance_tasks_tracker.to_dict()
         self.maintenance_tasks_tracker.prune([task.slot for task in tasks])
         now = dt_util.utcnow().timestamp()
+        total = self.tracker.total_cycles
         for task in tasks:
-            if self.maintenance_tasks_tracker.evaluate(task, now):
+            if self.maintenance_tasks_tracker.evaluate(task, now, total):
                 self.hass.bus.async_fire(
                     EVENT_MAINTENANCE_TASK_DUE,
                     self._event_data(
                         task=task.name,
                         slot=task.slot,
                         interval_days=task.interval_days,
+                        interval_cycles=task.interval_cycles,
+                        due_reason=(
+                            self.maintenance_tasks_tracker.due_reason(
+                                task, now, total
+                            )
+                        ),
+                        cycles_since=(
+                            self.maintenance_tasks_tracker.cycles_since(
+                                task, now, total
+                            )
+                        ),
+                        total_cycles=total,
                     ),
                 )
                 if self.cfg.get(CONF_MAINTENANCE_REMINDER_NOTIFY, True):
@@ -1191,9 +1452,14 @@ class ApplianceCoordinator:
             self._notify_listeners()
 
     async def _async_notify_maintenance_task(self, task) -> None:
+        intervals = []
+        if task.interval_days > 0:
+            intervals.append(f"ogni {task.interval_days:g} giorni")
+        if task.interval_cycles > 0:
+            intervals.append(f"ogni {task.interval_cycles} cicli")
         message = (
             f"{self.name}: manutenzione scaduta — {task.name} "
-            f"(ogni {task.interval_days:g} giorni). "
+            f"({' o '.join(intervals)}). "
             "Segnala fatta dal pulsante dedicato."
         )
         await self._async_notify("🔧", message)

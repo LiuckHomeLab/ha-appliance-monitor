@@ -149,11 +149,17 @@ class OfflineTracker:
 
 @dataclass
 class MaintenanceTask:
-    """Un compito di manutenzione configurato (slot)."""
+    """Un compito di manutenzione configurato (slot).
+
+    Scadenza per giorni, per numero di cicli, o per entrambi
+    (v0.6.0): vale la prima delle due che matura. Almeno uno dei
+    due intervalli deve essere > 0.
+    """
 
     slot: int
     name: str
-    interval_days: float
+    interval_days: float = 0.0
+    interval_cycles: int = 0
 
     @property
     def interval_s(self) -> float:
@@ -161,17 +167,24 @@ class MaintenanceTask:
 
 
 def parse_maintenance_tasks(cfg: dict, max_tasks: int = 4) -> list[MaintenanceTask]:
-    """Compiti validi dalla configurazione (nome + intervallo > 0)."""
+    """Compiti validi: nome + intervallo giorni e/o cicli > 0."""
     tasks = []
     for slot in range(1, max_tasks + 1):
         name = (cfg.get(f"maintenance_task_{slot}_name") or "").strip()
-        raw_interval = cfg.get(f"maintenance_task_{slot}_interval_days")
         try:
-            interval = float(raw_interval) if raw_interval is not None else 0.0
+            raw = cfg.get(f"maintenance_task_{slot}_interval_days")
+            interval = float(raw) if raw is not None else 0.0
         except (TypeError, ValueError):
             interval = 0.0
-        if name and interval > 0:
-            tasks.append(MaintenanceTask(slot, name, interval))
+        try:
+            raw = cfg.get(f"maintenance_task_{slot}_interval_cycles")
+            cycles = int(float(raw)) if raw is not None else 0
+        except (TypeError, ValueError):
+            cycles = 0
+        if name and (interval > 0 or cycles > 0):
+            tasks.append(
+                MaintenanceTask(slot, name, max(interval, 0.0), max(cycles, 0))
+            )
     return tasks
 
 
@@ -181,47 +194,120 @@ class MaintenanceTaskTracker:
 
     Per slot: ``last_done`` (epoch o None), ``first_seen`` (base
     iniziale se mai segnata fatta), ``last_notified`` (epoch ultima
-    notifica di scadenza). Scadenza = (last_done o first_seen) +
-    intervallo. Notifica alla scadenza e promemoria ogni
-    ``reminder_s`` (default 24h) finche' non viene segnata fatta;
-    una scadenza maturata mentre HA era spento notifica alla prima
-    valutazione, una gia' notificata no (salvo promemoria scaduto).
+    notifica di scadenza), ``cycles_at_done`` (contatore cicli
+    totale all'ultima esecuzione; None = baseline da fissare alla
+    prima valutazione, cosi' attivare l'intervallo in cicli su un
+    elettrodomestico con storico non scade subito). Scadenza per
+    giorni = (last_done o first_seen) + intervallo; scadenza per
+    cicli = cicli dall'ultima esecuzione >= intervallo cicli; vale
+    la prima che matura. "Segna fatta" azzera entrambi i conti.
+    Notifica alla scadenza e promemoria ogni ``reminder_s``
+    (default 24h) finche' non viene segnata fatta.
     """
 
     reminder_s: float = 24 * 3600.0
     states: dict = field(default_factory=dict)
     # str(slot) -> {"last_done": epoch|None, "first_seen": epoch,
-    #               "last_notified": epoch|None}
+    #               "last_notified": epoch|None,
+    #               "cycles_at_done": int|None}
 
-    def _state(self, slot: int, now: float) -> dict:
-        return self.states.setdefault(
+    def _state(
+        self, slot: int, now: float, total_cycles: int | None = None
+    ) -> dict:
+        state = self.states.setdefault(
             str(slot),
-            {"last_done": None, "first_seen": now, "last_notified": None},
+            {
+                "last_done": None,
+                "first_seen": now,
+                "last_notified": None,
+                "cycles_at_done": total_cycles,
+            },
         )
+        if state.get("cycles_at_done") is None and total_cycles is not None:
+            state["cycles_at_done"] = int(total_cycles)
+        return state
 
-    def due_at(self, task: MaintenanceTask, now: float) -> float:
+    def due_at(
+        self, task: MaintenanceTask, now: float
+    ) -> float | None:
+        """Scadenza temporale, None se solo intervallo in cicli."""
+        if task.interval_days <= 0:
+            return None
         state = self._state(task.slot, now)
         base = state.get("last_done")
         if base is None:
             base = state.get("first_seen", now)
         return float(base) + task.interval_s
 
-    def is_due(self, task: MaintenanceTask, now: float) -> bool:
-        return now >= self.due_at(task, now)
+    def cycles_since(
+        self, task: MaintenanceTask, now: float, total_cycles: int
+    ) -> int:
+        """Cicli completati dall'ultima esecuzione segnata."""
+        state = self._state(task.slot, now, total_cycles)
+        baseline = state.get("cycles_at_done")
+        if baseline is None:
+            return 0
+        return max(int(total_cycles) - int(baseline), 0)
 
-    def days_left(self, task: MaintenanceTask, now: float) -> float:
-        """Giorni alla scadenza (negativo se scaduta), 1 decimale."""
-        return round((self.due_at(task, now) - now) / 86400.0, 1)
+    def cycles_left(
+        self, task: MaintenanceTask, now: float, total_cycles: int
+    ) -> int | None:
+        if task.interval_cycles <= 0:
+            return None
+        return task.interval_cycles - self.cycles_since(
+            task, now, total_cycles
+        )
+
+    def due_reason(
+        self,
+        task: MaintenanceTask,
+        now: float,
+        total_cycles: int | None = None,
+    ) -> str | None:
+        """'days'/'cycles' se scaduta per quel motivo, altrimenti None."""
+        due_at = self.due_at(task, now)
+        if due_at is not None and now >= due_at:
+            return "days"
+        if (
+            task.interval_cycles > 0
+            and total_cycles is not None
+            and self.cycles_since(task, now, total_cycles)
+            >= task.interval_cycles
+        ):
+            return "cycles"
+        return None
+
+    def is_due(
+        self,
+        task: MaintenanceTask,
+        now: float,
+        total_cycles: int | None = None,
+    ) -> bool:
+        return self.due_reason(task, now, total_cycles) is not None
+
+    def days_left(
+        self, task: MaintenanceTask, now: float
+    ) -> float | None:
+        """Giorni alla scadenza temporale (None se solo cicli)."""
+        due_at = self.due_at(task, now)
+        if due_at is None:
+            return None
+        return round((due_at - now) / 86400.0, 1)
 
     def last_done(self, slot: int) -> float | None:
         state = self.states.get(str(slot)) or {}
         value = state.get("last_done")
         return float(value) if value is not None else None
 
-    def evaluate(self, task: MaintenanceTask, now: float) -> bool:
+    def evaluate(
+        self,
+        task: MaintenanceTask,
+        now: float,
+        total_cycles: int | None = None,
+    ) -> bool:
         """True se va notificata ora (scadenza o promemoria 24h)."""
-        state = self._state(task.slot, now)
-        if now < self.due_at(task, now):
+        state = self._state(task.slot, now, total_cycles)
+        if not self.is_due(task, now, total_cycles):
             return False
         last_notified = state.get("last_notified")
         if last_notified is not None:
@@ -232,11 +318,15 @@ class MaintenanceTaskTracker:
         state["last_notified"] = now
         return True
 
-    def mark_done(self, slot: int, now: float) -> None:
-        """Segna fatta: riparte l'intervallo, azzera le notifiche."""
-        state = self._state(slot, now)
+    def mark_done(
+        self, slot: int, now: float, total_cycles: int | None = None
+    ) -> None:
+        """Segna fatta: azzera sia il conto giorni sia quello cicli."""
+        state = self._state(slot, now, total_cycles)
         state["last_done"] = now
         state["last_notified"] = None
+        if total_cycles is not None:
+            state["cycles_at_done"] = int(total_cycles)
 
     def prune(self, slots) -> None:
         keep = {str(slot) for slot in slots}
@@ -266,6 +356,11 @@ class MaintenanceTaskTracker:
                     "last_notified": (
                         float(state["last_notified"])
                         if state.get("last_notified") is not None
+                        else None
+                    ),
+                    "cycles_at_done": (
+                        int(state["cycles_at_done"])
+                        if state.get("cycles_at_done") is not None
                         else None
                     ),
                 }

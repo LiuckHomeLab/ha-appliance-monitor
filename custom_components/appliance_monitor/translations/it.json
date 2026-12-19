@@ -11,6 +11,7 @@
           "state_entity": "Entità stato macchina (opzionale, es. pause/run)",
           "energy_entity": "Sensore energia totale kWh (opzionale)",
           "finish_entity": "Sensore fine stimata / tempo rimanente (opzionale)",
+          "program_entity": "Sensore/select programma attivo (opzionale: apprende durata/energia abituali per programma; vuoto = un unico profilo)",
           "progress_entity": "Sensore avanzamento percentuale 0-100 (opzionale, anello nella card)",
           "image_url": "Immagine elettrodomestico personalizzata (opzionale, es. /local/lavatrice.png o URL; vuoto = illustrazione integrata)",
           "door_entity": "Sensore porta (opzionale, reset automatico e allarme porta aperta)",
@@ -33,7 +34,7 @@
           "min_cycle_minutes": "Durata minima ciclo (minuti)",
           "notify_start": "Notifica avvio ciclo",
           "notify_finish": "Notifica fine ciclo",
-          "notify_service": "Servizio notify (es. notify.famiglia)",
+          "notify_service": "Servizio notify (es. notify.mobile_app)",
           "product_entities": "Sensori mancanza prodotti (lista libera, opzionale: detersivo, ammorbidente, sale, brillantante...)",
           "product_alarm_values": "Valori di allarme prodotti per sensori testuali (separati da virgola, vuoto = predefiniti)",
           "product_reminder_24h": "Promemoria prodotti/manutenzione ogni 24h se l'allarme persiste",
@@ -54,13 +55,22 @@
           "energy_price_eur_kwh": "Tariffa energia €/kWh per costo ciclo (vuoto = globale Casa, vuote entrambe = costo omesso)",
           "maintenance_task_1_name": "Manutenzione 1: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
           "maintenance_task_1_interval_days": "Manutenzione 1: intervallo (giorni)",
+          "maintenance_task_1_interval_cycles": "Manutenzione 1: intervallo (cicli, vuoto = solo giorni)",
           "maintenance_task_2_name": "Manutenzione 2: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
           "maintenance_task_2_interval_days": "Manutenzione 2: intervallo (giorni)",
+          "maintenance_task_2_interval_cycles": "Manutenzione 2: intervallo (cicli, vuoto = solo giorni)",
           "maintenance_task_3_name": "Manutenzione 3: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
           "maintenance_task_3_interval_days": "Manutenzione 3: intervallo (giorni)",
+          "maintenance_task_3_interval_cycles": "Manutenzione 3: intervallo (cicli, vuoto = solo giorni)",
           "maintenance_task_4_name": "Manutenzione 4: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
           "maintenance_task_4_interval_days": "Manutenzione 4: intervallo (giorni)",
-          "maintenance_reminder_notify": "Notifica scadenze manutenzione a intervallo (usa il servizio notify sopra)"
+          "maintenance_task_4_interval_cycles": "Manutenzione 4: intervallo (cicli, vuoto = solo giorni)",
+          "maintenance_reminder_notify": "Notifica scadenze manutenzione a intervallo (usa il servizio notify sopra)",
+          "learning_enabled": "Apprendi durata/energia abituali dei cicli (per programma)",
+          "anomaly_notify": "Notifica cicli anomali (fuori banda appresa)",
+          "anomaly_min_samples": "Anomalie: campioni minimi prima di segnalare (cicli)",
+          "anomaly_duration_tolerance_pct": "Anomalie: tolleranza durata rispetto all'abituale (%)",
+          "anomaly_energy_tolerance_pct": "Anomalie: tolleranza energia rispetto all'abituale (%)"
         }
       },
       "climate": {
@@ -85,7 +95,7 @@
           "threshold_pct": "Soglia intervento (% della massima)",
           "over_minutes": "Minuti sopra soglia prima della pausa",
           "under_minutes": "Minuti sotto soglia prima della ripresa",
-          "notify_service": "Servizio notify (es. notify.famiglia)",
+          "notify_service": "Servizio notify (es. notify.mobile_app)",
           "offline_default_delay_minutes": "Ritardo allarme offline globale (min, vuoto = 15; l'elettrodomestico può sovrascriverlo)",
           "energy_price_eur_kwh": "Tariffa energia €/kWh per costo ciclo (vuoto = globale Casa, vuote entrambe = costo omesso)",
           "load_log_size": "Storico decisioni gestione carichi (ultimi N eventi negli attributi del sensore)"
@@ -119,6 +129,7 @@
           "state_entity": "Entità stato macchina (opzionale, es. pause/run)",
           "energy_entity": "Sensore energia totale kWh (opzionale)",
           "finish_entity": "Sensore fine stimata / tempo rimanente (opzionale)",
+          "program_entity": "Sensore/select programma attivo (opzionale: apprende durata/energia abituali per programma; vuoto = un unico profilo)",
           "progress_entity": "Sensore avanzamento percentuale 0-100 (opzionale, anello nella card)",
           "image_url": "Immagine elettrodomestico personalizzata (opzionale, es. /local/lavatrice.png o URL; vuoto = illustrazione integrata)",
           "door_entity": "Sensore porta (opzionale, reset automatico e allarme porta aperta)",
@@ -141,7 +152,7 @@
           "min_cycle_minutes": "Durata minima ciclo (minuti)",
           "notify_start": "Notifica avvio ciclo",
           "notify_finish": "Notifica fine ciclo",
-          "notify_service": "Servizio notify (es. notify.famiglia)",
+          "notify_service": "Servizio notify (es. notify.mobile_app)",
           "product_entities": "Sensori mancanza prodotti (lista libera, opzionale: detersivo, ammorbidente, sale, brillantante...)",
           "product_alarm_values": "Valori di allarme prodotti per sensori testuali (separati da virgola, vuoto = predefiniti)",
           "product_reminder_24h": "Promemoria prodotti/manutenzione ogni 24h se l'allarme persiste",
@@ -168,13 +179,22 @@
           "energy_price_eur_kwh": "Tariffa energia €/kWh per costo ciclo (vuoto = globale Casa, vuote entrambe = costo omesso)",
           "maintenance_task_1_name": "Manutenzione 1: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
           "maintenance_task_1_interval_days": "Manutenzione 1: intervallo (giorni)",
+          "maintenance_task_1_interval_cycles": "Manutenzione 1: intervallo (cicli, vuoto = solo giorni)",
           "maintenance_task_2_name": "Manutenzione 2: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
           "maintenance_task_2_interval_days": "Manutenzione 2: intervallo (giorni)",
+          "maintenance_task_2_interval_cycles": "Manutenzione 2: intervallo (cicli, vuoto = solo giorni)",
           "maintenance_task_3_name": "Manutenzione 3: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
           "maintenance_task_3_interval_days": "Manutenzione 3: intervallo (giorni)",
+          "maintenance_task_3_interval_cycles": "Manutenzione 3: intervallo (cicli, vuoto = solo giorni)",
           "maintenance_task_4_name": "Manutenzione 4: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
           "maintenance_task_4_interval_days": "Manutenzione 4: intervallo (giorni)",
+          "maintenance_task_4_interval_cycles": "Manutenzione 4: intervallo (cicli, vuoto = solo giorni)",
           "maintenance_reminder_notify": "Notifica scadenze manutenzione a intervallo (usa il servizio notify sopra)",
+          "learning_enabled": "Apprendi durata/energia abituali dei cicli (per programma)",
+          "anomaly_notify": "Notifica cicli anomali (fuori banda appresa)",
+          "anomaly_min_samples": "Anomalie: campioni minimi prima di segnalare (cicli)",
+          "anomaly_duration_tolerance_pct": "Anomalie: tolleranza durata rispetto all'abituale (%)",
+          "anomaly_energy_tolerance_pct": "Anomalie: tolleranza energia rispetto all'abituale (%)",
           "offline_default_delay_minutes": "Ritardo allarme offline globale (min, vuoto = 15; l'elettrodomestico può sovrascriverlo)",
           "load_log_size": "Storico decisioni gestione carichi (ultimi N eventi negli attributi del sensore)"
         }
@@ -241,6 +261,18 @@
       "last_cycle_cost": {
         "name": "Costo ultimo ciclo"
       },
+      "predicted_finish": {
+        "name": "Fine prevista"
+      },
+      "typical_duration": {
+        "name": "Durata abituale (appresa)"
+      },
+      "monthly_energy": {
+        "name": "Energia mese corrente"
+      },
+      "monthly_cost": {
+        "name": "Costo mese corrente"
+      },
       "maintenance_task": {
         "name": "{task}"
       }
@@ -257,6 +289,9 @@
       },
       "maintenance_due": {
         "name": "Manutenzione scaduta"
+      },
+      "cycle_anomaly": {
+        "name": "Ciclo anomalo"
       }
     },
     "button": {

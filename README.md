@@ -49,6 +49,11 @@ l'energia del ciclo in corso e dell'ultimo ciclo. Il sensore porta
 | `sensor.<nome>_manutenzione_<n>` | giorni alla manutenzione n (se configurata) |
 | `button.<nome>_segna_manutenzione_<n>` | segna fatta la manutenzione n |
 | `binary_sensor.<nome>_manutenzione_scaduta` | problema manutenzione scaduta (se configurata) |
+| `sensor.<nome>_fine_prevista` | fine prevista: ETA nativa o appresa (v0.6.0) |
+| `sensor.<nome>_durata_abituale` | durata abituale appresa, minuti (v0.6.0) |
+| `binary_sensor.<nome>_ciclo_anomalo` | ultimo ciclo fuori banda appresa (v0.6.0) |
+| `sensor.<nome>_energia_mese_corrente` | kWh mese corrente (se energia configurata, v0.6.0) |
+| `sensor.<nome>_costo_mese_corrente` | costo € mese corrente (se energia configurata, v0.6.0) |
 
 Tipi supportati: lavatrice, asciugatrice, lavastoviglie, forno,
 frigorifero, congelatore, microonde, generico. Frigo/congelatore si
@@ -308,6 +313,57 @@ Svuotare un campo opzionale nelle opzioni (ritardo offline, entità
 offline, tariffa, nome/intervallo manutenzione, ritardo e tariffa
 globali Casa) lo cancella davvero: non riemerge il valore originale.
 
+## Apprendimento cicli, anomalie, manutenzioni a cicli, costo mensile (v0.6.0)
+
+- **Apprendimento per programma**: a ogni ciclo completato vengono
+  registrati durata ed energia (se misurata) nel profilo del
+  programma attivo. Il programma si distingue con il nuovo campo
+  opzionale **sensore/select programma attivo**; senza, un unico
+  profilo per elettrodomestico. Profili persistenti (mediana degli
+  ultimi 30 campioni per metrica), con numero di campioni e
+  confidenza (bassa/media/alta, da campioni e dispersione) in
+  `sensor.<nome>_durata_abituale` e negli attributi `learning` del
+  sensore stato. Disattivabile con **Apprendi durata/energia
+  abituali**.
+- **Anomalie di ciclo**: a fine ciclo, durata/energia fuori dalla
+  banda appresa (mediana ± tolleranza configurabile, default durata
+  30%, energia 40%) generano evento
+  `appliance_monitor_cycle_anomaly`, `binary_sensor.<nome>_ciclo_anomalo`
+  e notifica ⚠️ (disattivabile; servizio notify vuoto di default =
+  solo eventi/sensori). Con meno campioni del minimo configurato
+  (default 5) per quella metrica nessuna anomalia viene segnalata.
+  Il confronto avviene prima di apprendere il nuovo campione.
+- **Previsione fine senza ETA nativa**: `sensor.<nome>_fine_prevista`
+  (timestamp) usa la fine stimata nativa se configurata e
+  interpretabile (timestamp/epoch, attributo `source: native`);
+  altrimenti inizio ciclo + durata abituale appresa del programma
+  (`source: learned_program`, ripiego sul complesso dei programmi
+  `learned_overall` se quel programma ha pochi campioni), con
+  campioni/confidenza/minuti rimanenti negli attributi. Senza base
+  sufficiente resta ignota: nessun dato inventato.
+- **Manutenzioni anche per numero di cicli**: ogni compito accetta
+  intervallo in giorni, in cicli, o entrambi (vale la prima
+  scadenza che matura; es. pulizia cestello ogni 30 cicli o 90
+  giorni). Contatore cicli persistente dall'ultima esecuzione;
+  «segna fatta» azzera entrambi i conti. Attivando l'intervallo in
+  cicli su un elettrodomestico con storico, la baseline parte da
+  quel momento (niente scadenza immediata). Sensore con giorni o
+  cicli rimanenti e attributi `cycles_since`/`cycles_left`/
+  `due_reason`; evento e notifica 🔧 come per i giorni.
+- **Costo mensile per elettrodomestico**: `sensor.<nome>_energia_mese_corrente`
+  e `sensor.<nome>_costo_mese_corrente` (tariffa già esistente,
+  locale o globale Casa; costo ignoto senza tariffa), con energia/
+  costo del mese precedente negli attributi. Base dichiarata negli
+  attributi (`basis`, `tracking_since`, numero di delta): somma dei
+  delta positivi osservati del sensore energia totale cumulativo,
+  prima lettura solo baseline; un delta maturato a HA spento viene
+  attribuito al mese della prima lettura successiva.
+
+Gestione carichi invariata (principio «pausa, non arresto, dove
+possibile»); card Lovelace invariata, nessuna dipendenza da altre
+integrazioni. Svuotare programma attivo o intervallo cicli nelle
+opzioni li cancella davvero.
+
 ## Installazione
 
 **Marketplace/HACS**: aggiungi questo repository come repository
@@ -422,6 +478,28 @@ N pause/resume/last-resort-stop/manual-override/failed decisions
 with reason) in the `decision_log` attribute of
 `sensor.casa_gestione_carichi`. Clearing any of the new optional
 fields in options really deletes the stored value.
+
+v0.6.0: **cycle learning per program** (optional active-program
+sensor/select; one profile per appliance without it): persistent
+typical duration/energy (median of last 30 samples) with sample
+count and confidence (`sensor.<name>_durata_abituale`, `learning`
+attributes); **cycle anomalies** outside the learned band (median
+± configurable tolerance, default 30% duration / 40% energy, never
+below the configurable minimum samples, default 5) with
+`appliance_monitor_cycle_anomaly` event,
+`binary_sensor.<name>_ciclo_anomalo` and ⚠️ notification (empty
+notify service by default = events/sensors only); **predicted
+finish** `sensor.<name>_fine_prevista` from the native ETA when
+parseable, else start + learned typical duration with declared
+source/samples/confidence, unknown without enough samples;
+**maintenance tasks by cycle count** as well as days (either or
+both, first due wins, mark-done resets both, baseline starts when
+enabled); **monthly energy/cost** per appliance
+(`sensor.<name>_energia_mese_corrente` /
+`sensor.<name>_costo_mese_corrente`, previous month in attributes,
+declared basis: observed positive deltas of the cumulative energy
+sensor, first reading baseline only). Load management unchanged
+("pause, not stop, where possible"); card unchanged.
 
 Install via HACS/Marketplace custom repository, restart, then add the
 integration under Devices & services (downloading alone is not enough),

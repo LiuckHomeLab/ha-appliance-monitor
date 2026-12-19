@@ -12,6 +12,15 @@ from homeassistant.helpers import selector
 
 from .const import (
     APPLIANCE_TYPES,
+    CONF_ANOMALY_DURATION_TOLERANCE_PCT,
+    CONF_ANOMALY_ENERGY_TOLERANCE_PCT,
+    CONF_ANOMALY_MIN_SAMPLES,
+    CONF_ANOMALY_NOTIFY,
+    CONF_LEARNING_ENABLED,
+    CONF_PROGRAM_ENTITY,
+    DEFAULT_ANOMALY_DURATION_TOLERANCE_PCT,
+    DEFAULT_ANOMALY_ENERGY_TOLERANCE_PCT,
+    DEFAULT_ANOMALY_MIN_SAMPLES,
     CONF_CONTROL_ENTITIES,
     CONF_ENERGY_PRICE_EUR_KWH,
     CONF_LOAD_LOG_SIZE,
@@ -133,6 +142,7 @@ APPLIANCE_OPTIONAL_KEYS = (
     CONF_OFFLINE_DELAY_MINUTES,
     CONF_OFFLINE_ENTITIES,
     CONF_ENERGY_PRICE_EUR_KWH,
+    CONF_PROGRAM_ENTITY,
     *(
         key
         for slot in range(1, MAX_MAINTENANCE_TASKS + 1)
@@ -215,6 +225,12 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
             _optional(CONF_STATE_ENTITY, defaults): _entity("sensor"),
             _optional(CONF_ENERGY_ENTITY, defaults): _entity("sensor"),
             _optional(CONF_FINISH_ENTITY, defaults): _entity("sensor"),
+            # Programma attivo (v0.6.0, opzionale): distingue i profili
+            # appresi durata/energia per programma; vuoto = un unico
+            # profilo per elettrodomestico.
+            _optional(CONF_PROGRAM_ENTITY, defaults): _entity(
+                ["sensor", "select"]
+            ),
             # Card: anello con percentuale e immagine elettrodomestico.
             _optional(CONF_PROGRESS_ENTITY, defaults): _entity("sensor"),
             _optional(CONF_IMAGE_URL, defaults): selector.TextSelector(),
@@ -402,6 +418,13 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
                         ),
                         _number(1, 3650, "giorni", step=1),
                     ),
+                    (
+                        _optional(
+                            maintenance_task_keys(slot)["interval_cycles"],
+                            defaults,
+                        ),
+                        _number(1, 100000, "cicli", step=1),
+                    ),
                 )
             },
             vol.Required(
@@ -410,6 +433,39 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
                     CONF_MAINTENANCE_REMINDER_NOTIFY, True
                 ),
             ): selector.BooleanSelector(),
+            # Apprendimento cicli (v0.6.0): durata/energia abituali
+            # per programma, anomalie fuori banda, previsione fine
+            # senza ETA nativa. Notifica anomalia usa il servizio
+            # notify sopra (vuoto di default = solo eventi/sensori).
+            vol.Required(
+                CONF_LEARNING_ENABLED,
+                default=defaults.get(CONF_LEARNING_ENABLED, True),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_ANOMALY_NOTIFY,
+                default=defaults.get(CONF_ANOMALY_NOTIFY, True),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_ANOMALY_MIN_SAMPLES,
+                default=defaults.get(
+                    CONF_ANOMALY_MIN_SAMPLES,
+                    DEFAULT_ANOMALY_MIN_SAMPLES,
+                ),
+            ): _number(1, 100, "cicli", step=1),
+            vol.Required(
+                CONF_ANOMALY_DURATION_TOLERANCE_PCT,
+                default=defaults.get(
+                    CONF_ANOMALY_DURATION_TOLERANCE_PCT,
+                    DEFAULT_ANOMALY_DURATION_TOLERANCE_PCT,
+                ),
+            ): _number(0, 500, "%"),
+            vol.Required(
+                CONF_ANOMALY_ENERGY_TOLERANCE_PCT,
+                default=defaults.get(
+                    CONF_ANOMALY_ENERGY_TOLERANCE_PCT,
+                    DEFAULT_ANOMALY_ENERGY_TOLERANCE_PCT,
+                ),
+            ): _number(0, 500, "%"),
         }
     )
 

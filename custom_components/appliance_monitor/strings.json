@@ -11,6 +11,7 @@
           "state_entity": "Machine state entity (optional, e.g. pause/run)",
           "energy_entity": "Total energy sensor kWh (optional)",
           "finish_entity": "Estimated finish / remaining time sensor (optional)",
+          "program_entity": "Active program sensor/select (optional: learns typical duration/energy per program; empty = one profile per appliance)",
           "progress_entity": "Progress percentage sensor 0-100 (optional, ring in the card)",
           "image_url": "Appliance image override (optional, e.g. /local/washer.png or URL; empty = built-in illustration)",
           "door_entity": "Door sensor (optional, auto reset and door-open alarm)",
@@ -54,13 +55,22 @@
           "energy_price_eur_kwh": "Energy price EUR/kWh for cycle cost (empty = home global, both empty = cost omitted)",
           "maintenance_task_1_name": "Maintenance 1: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
           "maintenance_task_1_interval_days": "Maintenance 1: interval (days)",
+          "maintenance_task_1_interval_cycles": "Maintenance 1: interval (cycles, empty = days only)",
           "maintenance_task_2_name": "Maintenance 2: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
           "maintenance_task_2_interval_days": "Maintenance 2: interval (days)",
+          "maintenance_task_2_interval_cycles": "Maintenance 2: interval (cycles, empty = days only)",
           "maintenance_task_3_name": "Maintenance 3: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
           "maintenance_task_3_interval_days": "Maintenance 3: interval (days)",
+          "maintenance_task_3_interval_cycles": "Maintenance 3: interval (cycles, empty = days only)",
           "maintenance_task_4_name": "Maintenance 4: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
           "maintenance_task_4_interval_days": "Maintenance 4: interval (days)",
-          "maintenance_reminder_notify": "Notify interval maintenance due dates (uses the notify service above)"
+          "maintenance_task_4_interval_cycles": "Maintenance 4: interval (cycles, empty = days only)",
+          "maintenance_reminder_notify": "Notify interval maintenance due dates (uses the notify service above)",
+          "learning_enabled": "Learn typical cycle duration/energy (per program)",
+          "anomaly_notify": "Notify anomalous cycles (outside learned range)",
+          "anomaly_min_samples": "Anomaly: minimum samples before alerting (cycles)",
+          "anomaly_duration_tolerance_pct": "Anomaly: duration tolerance vs typical (%)",
+          "anomaly_energy_tolerance_pct": "Anomaly: energy tolerance vs typical (%)"
         }
       },
       "climate": {
@@ -119,6 +129,7 @@
           "state_entity": "Machine state entity (optional, e.g. pause/run)",
           "energy_entity": "Total energy sensor kWh (optional)",
           "finish_entity": "Estimated finish / remaining time sensor (optional)",
+          "program_entity": "Active program sensor/select (optional: learns typical duration/energy per program; empty = one profile per appliance)",
           "progress_entity": "Progress percentage sensor 0-100 (optional, ring in the card)",
           "image_url": "Appliance image override (optional, e.g. /local/washer.png or URL; empty = built-in illustration)",
           "door_entity": "Door sensor (optional, auto reset and door-open alarm)",
@@ -168,13 +179,22 @@
           "energy_price_eur_kwh": "Energy price EUR/kWh for cycle cost (empty = home global, both empty = cost omitted)",
           "maintenance_task_1_name": "Maintenance 1: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
           "maintenance_task_1_interval_days": "Maintenance 1: interval (days)",
+          "maintenance_task_1_interval_cycles": "Maintenance 1: interval (cycles, empty = days only)",
           "maintenance_task_2_name": "Maintenance 2: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
           "maintenance_task_2_interval_days": "Maintenance 2: interval (days)",
+          "maintenance_task_2_interval_cycles": "Maintenance 2: interval (cycles, empty = days only)",
           "maintenance_task_3_name": "Maintenance 3: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
           "maintenance_task_3_interval_days": "Maintenance 3: interval (days)",
+          "maintenance_task_3_interval_cycles": "Maintenance 3: interval (cycles, empty = days only)",
           "maintenance_task_4_name": "Maintenance 4: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
           "maintenance_task_4_interval_days": "Maintenance 4: interval (days)",
+          "maintenance_task_4_interval_cycles": "Maintenance 4: interval (cycles, empty = days only)",
           "maintenance_reminder_notify": "Notify interval maintenance due dates (uses the notify service above)",
+          "learning_enabled": "Learn typical cycle duration/energy (per program)",
+          "anomaly_notify": "Notify anomalous cycles (outside learned range)",
+          "anomaly_min_samples": "Anomaly: minimum samples before alerting (cycles)",
+          "anomaly_duration_tolerance_pct": "Anomaly: duration tolerance vs typical (%)",
+          "anomaly_energy_tolerance_pct": "Anomaly: energy tolerance vs typical (%)",
           "offline_default_delay_minutes": "Global offline alarm delay (min, empty = 15; appliance can override)",
           "load_log_size": "Load decision log size (last N events in sensor attributes)"
         }
@@ -241,6 +261,18 @@
       "last_cycle_cost": {
         "name": "Last cycle cost"
       },
+      "predicted_finish": {
+        "name": "Predicted finish"
+      },
+      "typical_duration": {
+        "name": "Typical duration (learned)"
+      },
+      "monthly_energy": {
+        "name": "Energy current month"
+      },
+      "monthly_cost": {
+        "name": "Cost current month"
+      },
       "maintenance_task": {
         "name": "{task}"
       }
@@ -257,6 +289,9 @@
       },
       "maintenance_due": {
         "name": "Maintenance due"
+      },
+      "cycle_anomaly": {
+        "name": "Anomalous cycle"
       }
     },
     "button": {

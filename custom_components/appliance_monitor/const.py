@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -50,6 +50,18 @@ CONF_OFFLINE_DELAY_MINUTES = "offline_delay_minutes"
 CONF_OFFLINE_ENTITIES = "offline_entities"
 CONF_ENERGY_PRICE_EUR_KWH = "energy_price_eur_kwh"
 CONF_MAINTENANCE_REMINDER_NOTIFY = "maintenance_reminder_notify"
+# v0.6.0: apprendimento durata/energia per programma, anomalie,
+# previsione fine senza ETA nativa. Programma opzionale: senza,
+# un unico profilo per elettrodomestico.
+CONF_PROGRAM_ENTITY = "program_entity"
+CONF_LEARNING_ENABLED = "learning_enabled"
+CONF_ANOMALY_NOTIFY = "anomaly_notify"
+CONF_ANOMALY_MIN_SAMPLES = "anomaly_min_samples"
+CONF_ANOMALY_DURATION_TOLERANCE_PCT = "anomaly_duration_tolerance_pct"
+CONF_ANOMALY_ENERGY_TOLERANCE_PCT = "anomaly_energy_tolerance_pct"
+DEFAULT_ANOMALY_MIN_SAMPLES = 5
+DEFAULT_ANOMALY_DURATION_TOLERANCE_PCT = 30.0
+DEFAULT_ANOMALY_ENERGY_TOLERANCE_PCT = 40.0
 MAX_MAINTENANCE_TASKS = 4
 # Default ritardo offline se ne' elettrodomestico ne' Casa lo impostano.
 DEFAULT_OFFLINE_DELAY_MINUTES = 15.0
@@ -60,6 +72,7 @@ def maintenance_task_keys(slot: int) -> dict:
     return {
         "name": f"maintenance_task_{slot}_name",
         "interval_days": f"maintenance_task_{slot}_interval_days",
+        "interval_cycles": f"maintenance_task_{slot}_interval_cycles",
     }
 
 # Domini accettati nella lista libera di entita' di controllo/programmazione.
@@ -197,6 +210,8 @@ EVENT_UTILITY_ALARM_RECOVERED = "appliance_monitor_utility_alarm_recovered"
 EVENT_SENSOR_OFFLINE = "appliance_monitor_sensor_offline"
 EVENT_SENSOR_RECOVERED = "appliance_monitor_sensor_recovered"
 EVENT_MAINTENANCE_TASK_DUE = "appliance_monitor_maintenance_task_due"
+# v0.6.0: ciclo fuori banda appresa (data: program, anomalies).
+EVENT_CYCLE_ANOMALY = "appliance_monitor_cycle_anomaly"
 
 # Valori testuali "manutenzione dovuta" (parola intera, configurabili).
 DEFAULT_MAINTENANCE_ALARM_VALUES = [
