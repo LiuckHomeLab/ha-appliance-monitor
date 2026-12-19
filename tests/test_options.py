@@ -164,3 +164,62 @@ def test_cold_alarm_options_partial_save():
         optional, existing)
     assert saved["notify_cold_alarm"] is False
     assert saved["door_alarm_delay_minutes"] == 0.0
+
+
+def test_v050_optional_fields_set_clear_reload():
+    # v0.5.0: ritardo offline, entita' offline, tariffa e compiti
+    # manutenzione sono opzionali: impostati, poi svuotati, il valore
+    # originale in entry.data non deve riemergere (ritardo/tariffa
+    # tornano a globale/default, compito sparisce).
+    optional = OPTIONAL + (
+        "offline_delay_minutes", "offline_entities",
+        "energy_price_eur_kwh",
+        "maintenance_task_1_name", "maintenance_task_1_interval_days",
+    )
+    entry_data = {
+        "name": "Lavastoviglie",
+        "offline_delay_minutes": 5.0,
+        "offline_entities": ["sensor.lavastoviglie_potenza"],
+        "energy_price_eur_kwh": 0.20,
+        "maintenance_task_1_name": "Brillantante",
+        "maintenance_task_1_interval_days": 30.0,
+    }
+    # Set: nuovi valori passano.
+    saved = build_options(
+        {"name": "Lavastoviglie", "offline_delay_minutes": 10.0,
+         "energy_price_eur_kwh": 0.15,
+         "maintenance_task_1_name": "Sale",
+         "maintenance_task_1_interval_days": 90.0},
+        optional)
+    merged = {**entry_data, **saved}
+    assert merged["offline_delay_minutes"] == 10.0
+    assert merged["energy_price_eur_kwh"] == 0.15
+    assert merged["maintenance_task_1_name"] == "Sale"
+    # Clear: chiavi assenti dall'input -> None esplicito.
+    saved = build_options({"name": "Lavastoviglie"}, optional)
+    merged = {**entry_data, **saved}
+    assert merged["offline_delay_minutes"] is None
+    assert merged["offline_entities"] is None
+    assert merged["energy_price_eur_kwh"] is None
+    assert merged["maintenance_task_1_name"] is None
+    assert merged["maintenance_task_1_interval_days"] is None
+    # Reload: salvare di nuovo senza toccarli li lascia cancellati.
+    saved = build_options({"name": "Lavastoviglie"}, optional, merged)
+    merged = {**entry_data, **saved}
+    assert merged["energy_price_eur_kwh"] is None
+    assert merged["maintenance_task_1_name"] is None
+
+
+def test_v050_home_global_fields_clear():
+    # Voce Casa: ritardo offline e tariffa globali svuotabili;
+    # load_log_size (non opzionale) sopravvive a salvataggio parziale.
+    optional = ("home_power_entity", "notify_service",
+                "offline_default_delay_minutes", "energy_price_eur_kwh")
+    entry_data = {"name": "Casa", "offline_default_delay_minutes": 20.0,
+                  "energy_price_eur_kwh": 0.15, "load_log_size": 50.0}
+    existing = dict(entry_data)
+    saved = build_options({"name": "Casa"}, optional, existing)
+    merged = {**entry_data, **saved}
+    assert merged["offline_default_delay_minutes"] is None
+    assert merged["energy_price_eur_kwh"] is None
+    assert merged["load_log_size"] == 50.0

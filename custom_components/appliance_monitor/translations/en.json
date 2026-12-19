@@ -47,7 +47,20 @@
           "salt_alarm_pct": "Salt alarm threshold",
           "pump_long_run_minutes": "Pump long-run alarm after",
           "pump_max_starts_hour": "Pump max starts per hour",
-          "notify_utility_alarm": "Utility alarm notifications (salt/pump)"
+          "notify_utility_alarm": "Utility alarm notifications (salt/pump)",
+          "offline_alarm_enabled": "Sensor offline alarm (recommended for sewage pump/breaker, fridge, freezer)",
+          "offline_delay_minutes": "Offline alarm delay (min, empty = home global or 15)",
+          "offline_entities": "Entities watched for offline (free list, empty = configured main sources)",
+          "energy_price_eur_kwh": "Energy price EUR/kWh for cycle cost (empty = home global, both empty = cost omitted)",
+          "maintenance_task_1_name": "Maintenance 1: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
+          "maintenance_task_1_interval_days": "Maintenance 1: interval (days)",
+          "maintenance_task_2_name": "Maintenance 2: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
+          "maintenance_task_2_interval_days": "Maintenance 2: interval (days)",
+          "maintenance_task_3_name": "Maintenance 3: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
+          "maintenance_task_3_interval_days": "Maintenance 3: interval (days)",
+          "maintenance_task_4_name": "Maintenance 4: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
+          "maintenance_task_4_interval_days": "Maintenance 4: interval (days)",
+          "maintenance_reminder_notify": "Notify interval maintenance due dates (uses the notify service above)"
         }
       },
       "climate": {
@@ -72,7 +85,10 @@
           "threshold_pct": "Intervention threshold (% of max)",
           "over_minutes": "Minutes over threshold before pausing",
           "under_minutes": "Minutes under threshold before resuming",
-          "notify_service": "Notify service (e.g. notify.family)"
+          "notify_service": "Notify service (e.g. notify.family)",
+          "offline_default_delay_minutes": "Global offline alarm delay (min, empty = 15; appliance can override)",
+          "energy_price_eur_kwh": "Energy price EUR/kWh for cycle cost (empty = home global, both empty = cost omitted)",
+          "load_log_size": "Load decision log size (last N events in sensor attributes)"
         }
       },
       "user": {
@@ -145,7 +161,22 @@
           "salt_alarm_pct": "Salt alarm threshold",
           "pump_long_run_minutes": "Pump long-run alarm after",
           "pump_max_starts_hour": "Pump max starts per hour",
-          "notify_utility_alarm": "Utility alarm notifications (salt/pump)"
+          "notify_utility_alarm": "Utility alarm notifications (salt/pump)",
+          "offline_alarm_enabled": "Sensor offline alarm (recommended for sewage pump/breaker, fridge, freezer)",
+          "offline_delay_minutes": "Offline alarm delay (min, empty = home global or 15)",
+          "offline_entities": "Entities watched for offline (free list, empty = configured main sources)",
+          "energy_price_eur_kwh": "Energy price EUR/kWh for cycle cost (empty = home global, both empty = cost omitted)",
+          "maintenance_task_1_name": "Maintenance 1: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
+          "maintenance_task_1_interval_days": "Maintenance 1: interval (days)",
+          "maintenance_task_2_name": "Maintenance 2: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
+          "maintenance_task_2_interval_days": "Maintenance 2: interval (days)",
+          "maintenance_task_3_name": "Maintenance 3: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
+          "maintenance_task_3_interval_days": "Maintenance 3: interval (days)",
+          "maintenance_task_4_name": "Maintenance 4: name (e.g. rinse aid, filters, salt, cleaning; empty = none)",
+          "maintenance_task_4_interval_days": "Maintenance 4: interval (days)",
+          "maintenance_reminder_notify": "Notify interval maintenance due dates (uses the notify service above)",
+          "offline_default_delay_minutes": "Global offline alarm delay (min, empty = 15; appliance can override)",
+          "load_log_size": "Load decision log size (last N events in sensor attributes)"
         }
       }
     }
@@ -206,6 +237,12 @@
       },
       "power": {
         "name": "Power"
+      },
+      "last_cycle_cost": {
+        "name": "Last cycle cost"
+      },
+      "maintenance_task": {
+        "name": "{task}"
       }
     },
     "binary_sensor": {
@@ -214,11 +251,20 @@
       },
       "over_threshold": {
         "name": "Over threshold"
+      },
+      "sensor_offline": {
+        "name": "Sensor offline"
+      },
+      "maintenance_due": {
+        "name": "Maintenance due"
       }
     },
     "button": {
       "mark_emptied": {
         "name": "Mark as emptied"
+      },
+      "mark_maintenance_done": {
+        "name": "Mark done: {task}"
       }
     }
   }

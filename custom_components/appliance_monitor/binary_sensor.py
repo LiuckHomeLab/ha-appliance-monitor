@@ -25,7 +25,12 @@ async def async_setup_entry(
     if getattr(coordinator, "is_climate", False):
         async_add_entities([ClimateRunningBinarySensor(coordinator)])
         return
-    async_add_entities([ApplianceRunningBinarySensor(coordinator)])
+    entities = [ApplianceRunningBinarySensor(coordinator)]
+    if coordinator.offline_alarm_enabled:
+        entities.append(ApplianceSensorOfflineBinarySensor(coordinator))
+    if coordinator.maintenance_tasks:
+        entities.append(ApplianceMaintenanceDueBinarySensor(coordinator))
+    async_add_entities(entities)
 
 
 class ApplianceRunningBinarySensor(ApplianceEntity, BinarySensorEntity):
@@ -65,3 +70,50 @@ class HomeOverThresholdBinarySensor(ApplianceEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         power = self.coordinator.power_w
         return power is not None and power > self.coordinator.manager.threshold_w
+
+
+class ApplianceSensorOfflineBinarySensor(ApplianceEntity, BinarySensorEntity):
+    """Problema: un sensore sorvegliato e' offline oltre il ritardo."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_icon = "mdi:lan-disconnect"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "sensor_offline", "sensore_offline")
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.coordinator.offline.alarm_entity_ids)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {
+            "offline_alarm_entities": (
+                self.coordinator.offline.alarm_entity_ids
+            ),
+            "offline_entities": self.coordinator.offline.offline_entity_ids,
+            "watched_entities": self.coordinator.offline_entities,
+        }
+
+
+class ApplianceMaintenanceDueBinarySensor(
+    ApplianceEntity, BinarySensorEntity
+):
+    """Problema: almeno una manutenzione a intervallo e' scaduta."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_icon = "mdi:wrench-clock"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "maintenance_due", "manutenzione_scaduta")
+
+    @property
+    def is_on(self) -> bool:
+        return any(
+            status["due"]
+            for status in self.coordinator.maintenance_tasks_status()
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"tasks": self.coordinator.maintenance_tasks_status()}

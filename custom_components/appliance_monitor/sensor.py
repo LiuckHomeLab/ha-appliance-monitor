@@ -54,6 +54,11 @@ async def async_setup_entry(
     if coordinator.energy_configured:
         entities.append(ApplianceCycleEnergySensor(coordinator))
         entities.append(ApplianceLastEnergySensor(coordinator))
+        # Costo ultimo ciclo: valore ignoto (None) finche' mancano
+        # energia misurata o tariffa (locale o globale Casa).
+        entities.append(ApplianceLastCostSensor(coordinator))
+    for task in coordinator.maintenance_tasks:
+        entities.append(ApplianceMaintenanceTaskSensor(coordinator, task))
     if coordinator.finish_configured:
         entities.append(ApplianceFinishSensor(coordinator))
     async_add_entities(entities)
@@ -184,6 +189,80 @@ class ApplianceFinishSensor(ApplianceEntity, SensorEntity):
 
 
 
+class ApplianceLastCostSensor(ApplianceEntity, SensorEntity):
+    """Costo stimato ultimo ciclo (EUR), se energia e tariffa note."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "EUR"
+    _attr_icon = "mdi:cash"
+
+    def __init__(self, coordinator: ApplianceCoordinator) -> None:
+        super().__init__(coordinator, "last_cycle_cost", "costo_ultimo_ciclo")
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.last_cycle_cost_eur
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {
+            "energy_kwh": self.coordinator.tracker.last_cycle_energy_kwh,
+            "energy_price_eur_kwh": self.coordinator.energy_price_eur_kwh,
+            "current_cycle_cost_eur": (
+                self.coordinator.current_cycle_cost_eur
+            ),
+        }
+
+
+class ApplianceMaintenanceTaskSensor(ApplianceEntity, SensorEntity):
+    """Giorni alla prossima manutenzione (negativo se scaduta)."""
+
+    _attr_native_unit_of_measurement = UnitOfTime.DAYS
+    _attr_icon = "mdi:wrench-clock"
+
+    def __init__(self, coordinator: ApplianceCoordinator, task) -> None:
+        self._task = task
+        super().__init__(
+            coordinator,
+            f"maintenance_task_{task.slot}",
+            f"manutenzione_{task.slot}",
+        )
+        # Nome dal compito configurato dall'utente, via placeholder.
+        self._attr_translation_key = "maintenance_task"
+        self._attr_translation_placeholders = {"task": task.name}
+
+    def _status(self) -> dict | None:
+        for status in self.coordinator.maintenance_tasks_status():
+            if status["slot"] == self._task.slot:
+                return status
+        return None
+
+    @property
+    def native_value(self) -> float | None:
+        status = self._status()
+        return status["days_left"] if status else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        status = self._status()
+        if not status:
+            return {}
+        attrs = {
+            "task": status["name"],
+            "slot": status["slot"],
+            "interval_days": status["interval_days"],
+            "due": status["due"],
+        }
+        if status["last_done"]:
+            attrs["last_done"] = datetime.fromtimestamp(
+                status["last_done"], tz=timezone.utc
+            ).isoformat()
+        attrs["next_due"] = datetime.fromtimestamp(
+            status["due_at"], tz=timezone.utc
+        ).isoformat()
+        return attrs
+
+
 class ClimateStateSensor(ApplianceEntity, SensorEntity):
     """Stato clima: off / running / paused (gestione carichi)."""
 
@@ -288,4 +367,8 @@ class HomeLoadStateSensor(ApplianceEntity, SensorEntity):
             "threshold_pct": manager.threshold_pct,
             "paused_entry_ids": sorted(manager.paused),
             "loads": self.coordinator.loads_status,
+            # Storico decisioni (pausa/ripresa/arresto ultima
+            # risorsa/override/fallimenti) con motivo, persistente.
+            "decision_log": self.coordinator.decision_log.to_list(),
+            "last_decision": self.coordinator.decision_log.last,
         }

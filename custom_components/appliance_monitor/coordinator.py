@@ -19,6 +19,19 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_CONTROL_ENTITIES,
+    CONF_ENERGY_PRICE_EUR_KWH,
+    CONF_ENTRY_KIND,
+    CONF_MAINTENANCE_REMINDER_NOTIFY,
+    CONF_OFFLINE_ALARM_ENABLED,
+    CONF_OFFLINE_DEFAULT_DELAY_MINUTES,
+    CONF_OFFLINE_DELAY_MINUTES,
+    CONF_OFFLINE_ENTITIES,
+    DEFAULT_OFFLINE_DELAY_MINUTES,
+    ENTRY_KIND_HOME,
+    EVENT_MAINTENANCE_TASK_DUE,
+    EVENT_SENSOR_OFFLINE,
+    EVENT_SENSOR_RECOVERED,
+    MAX_MAINTENANCE_TASKS,
     CONF_DOOR_ALARM_DELAY,
     CONF_DOOR_ENTITY,
     CONF_NOTIFY_COLD_ALARM,
@@ -82,6 +95,16 @@ from .const import (
     EVENT_PRODUCT_LOW,
     EVENT_UTILITY_ALARM,
     EVENT_UTILITY_ALARM_RECOVERED,
+)
+from .monitoring import (
+    OFFLINE_EVENT_RECOVERED,
+    MaintenanceTaskTracker,
+    OfflineTracker,
+    cycle_cost_eur,
+    effective_offline_delay_s,
+    effective_price_eur_kwh,
+    is_offline_state,
+    parse_maintenance_tasks,
 )
 from .cycle import (
     COLD_ALARM_DOOR,
@@ -148,6 +171,8 @@ class ApplianceCoordinator:
         self.cold_alarms = ColdAlarmTracker()
         self.utility_alarms = ColdAlarmTracker()
         self.pump_starts: list[float] = []
+        self.offline = OfflineTracker()
+        self.maintenance_tasks_tracker = MaintenanceTaskTracker()
         self._pump_signal: bool | None = None
         self._listeners: list[Callable[[], None]] = []
         self._unsub: list[Callable[[], None]] = []
@@ -217,6 +242,12 @@ class ApplianceCoordinator:
             kind for kind, st in self.utility_alarms.states.items()
             if st.get("notified")
         ]
+        cfg["offline_alarm_entities"] = self.offline.alarm_entity_ids
+        cfg["offline_entities"] = self.offline.offline_entity_ids
+        cfg["maintenance_tasks"] = self.maintenance_tasks_status()
+        cfg["energy_price_eur_kwh"] = self.energy_price_eur_kwh
+        cfg["last_cycle_cost_eur"] = self.last_cycle_cost_eur
+        cfg["current_cycle_cost_eur"] = self.current_cycle_cost_eur
         cfg["maintenance_alarm_states"] = {
             entity_id: maintenance_alarm_state(
                 self._raw_state(entity_id),
@@ -250,6 +281,99 @@ class ApplianceCoordinator:
         if isinstance(raw, str):
             raw = [raw]
         return [e for e in raw if e]
+
+    # -- v0.5.0: offline / manutenzioni a intervallo / costo ----------
+    @property
+    def offline_alarm_enabled(self) -> bool:
+        return bool(self.cfg.get(CONF_OFFLINE_ALARM_ENABLED, False))
+
+    @property
+    def offline_entities(self) -> list[str]:
+        """Entita' sorvegliate per l'allarme offline.
+
+        Lista libera configurata, altrimenti le sorgenti principali
+        configurate (in esecuzione/stato/potenza/energia/temperatura/
+        porta/sale): sono quelle la cui sparizione significa davvero
+        elettrodomestico o presa offline.
+        """
+        raw = self.cfg.get(CONF_OFFLINE_ENTITIES) or []
+        if isinstance(raw, str):
+            raw = [raw]
+        configured = [e for e in raw if e]
+        if configured:
+            return configured
+        sources = [
+            self._entity(key)
+            for key in (
+                CONF_RUNNING_ENTITY,
+                CONF_STATE_ENTITY,
+                CONF_POWER_ENTITY,
+                CONF_ENERGY_ENTITY,
+                CONF_TEMPERATURE_ENTITY,
+                CONF_DOOR_ENTITY,
+                CONF_SALT_LEVEL_ENTITY,
+            )
+        ]
+        return [e for e in sources if e]
+
+    @property
+    def maintenance_tasks(self) -> list:
+        return parse_maintenance_tasks(self.cfg, MAX_MAINTENANCE_TASKS)
+
+    def _home_cfg(self) -> dict:
+        """Configurazione voce Casa (ritardo offline/tariffa globali).
+
+        Letta dalle config entry, non dal coordinator Casa: funziona
+        anche se la voce Casa non e' ancora caricata.
+        """
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            cfg = {**entry.data, **entry.options}
+            if cfg.get(CONF_ENTRY_KIND) == ENTRY_KIND_HOME:
+                return cfg
+        return {}
+
+    @property
+    def energy_price_eur_kwh(self) -> float | None:
+        return effective_price_eur_kwh(
+            self.cfg.get(CONF_ENERGY_PRICE_EUR_KWH),
+            self._home_cfg().get(CONF_ENERGY_PRICE_EUR_KWH),
+        )
+
+    @property
+    def last_cycle_cost_eur(self) -> float | None:
+        return cycle_cost_eur(
+            self.tracker.last_cycle_energy_kwh, self.energy_price_eur_kwh
+        )
+
+    @property
+    def current_cycle_cost_eur(self) -> float | None:
+        return cycle_cost_eur(
+            self.tracker.current_cycle_energy_kwh,
+            self.energy_price_eur_kwh,
+        )
+
+    def maintenance_tasks_status(self) -> list[dict]:
+        now = dt_util.utcnow().timestamp()
+        tracker = self.maintenance_tasks_tracker
+        return [
+            {
+                "slot": task.slot,
+                "name": task.name,
+                "interval_days": task.interval_days,
+                "last_done": tracker.last_done(task.slot),
+                "due_at": tracker.due_at(task, now),
+                "days_left": tracker.days_left(task, now),
+                "due": tracker.is_due(task, now),
+            }
+            for task in self.maintenance_tasks
+        ]
+
+    def mark_maintenance_done(self, slot: int) -> None:
+        self.maintenance_tasks_tracker.mark_done(
+            slot, dt_util.utcnow().timestamp()
+        )
+        self._persist()
+        self._notify_listeners()
 
     def _maintenance_alarm_values(self) -> list[str]:
         raw = self.cfg.get(CONF_MAINTENANCE_ALARM_VALUES)
@@ -299,6 +423,10 @@ class ApplianceCoordinator:
         self.pump_starts = [
             float(t) for t in (stored.get("pump_starts") or [])
         ]
+        self.offline = OfflineTracker.from_dict(stored.get("offline"))
+        self.maintenance_tasks_tracker = MaintenanceTaskTracker.from_dict(
+            stored.get("maintenance_tasks")
+        )
         watched = [
             self._entity(key)
             for key in (
@@ -325,6 +453,7 @@ class ApplianceCoordinator:
         # Le info alimentano metriche/chip della card: ascoltale per
         # far aggiornare gli attributi del sensore stato.
         watched += [e for e in self.info_entities if e not in watched]
+        watched += [e for e in self.offline_entities if e not in watched]
         if watched:
             self._unsub.append(
                 async_track_state_change_event(
@@ -346,6 +475,11 @@ class ApplianceCoordinator:
         # spento a lungo) notifica subito, uno gia' notificato no.
         self._evaluate_cold_alarms()
         self._evaluate_utility_alarms(seed=True)
+        # Offline: il ritardo parte dalla prima valutazione, niente
+        # allarme immediato allo startup; un episodio gia' notificato
+        # prima del riavvio non si ripete, il rientro si segnala.
+        self._evaluate_offline()
+        self._evaluate_maintenance_tasks()
         # Valutazione iniziale (es. ciclo gia' in corso all'avvio di HA).
         self._evaluate()
 
@@ -473,6 +607,7 @@ class ApplianceCoordinator:
             self._evaluate_maintenance(entity_id)
         self._evaluate_cold_alarms()
         self._evaluate_utility_alarms()
+        self._evaluate_offline()
         self._evaluate()
 
     @callback
@@ -483,6 +618,8 @@ class ApplianceCoordinator:
         # Il ritardo allarme scade anche senza cambi di stato.
         self._evaluate_cold_alarms()
         self._evaluate_utility_alarms()
+        self._evaluate_offline()
+        self._evaluate_maintenance_tasks()
         if self.cfg.get(CONF_PRODUCT_REMINDER):
             due_products = self.products.reminders_due(now)
             due_maintenance = self.maintenance.reminders_due(now)
@@ -541,6 +678,8 @@ class ApplianceCoordinator:
                         duration_s=self.tracker.last_cycle_duration_s,
                         energy_kwh=self.tracker.last_cycle_energy_kwh,
                         total_cycles=self.tracker.total_cycles,
+                        cost_eur=self.last_cycle_cost_eur,
+                        energy_price_eur_kwh=self.energy_price_eur_kwh,
                     ),
                 )
                 if self._notify_finish_enabled():
@@ -575,6 +714,10 @@ class ApplianceCoordinator:
                     "cold_alarms": self.cold_alarms.to_dict(),
                     "utility_alarms": self.utility_alarms.to_dict(),
                     "pump_starts": self.pump_starts,
+                    "offline": self.offline.to_dict(),
+                    "maintenance_tasks": (
+                        self.maintenance_tasks_tracker.to_dict()
+                    ),
                 }
             )
         )
@@ -613,6 +756,13 @@ class ApplianceCoordinator:
         energy = self.tracker.last_cycle_energy_kwh
         if energy is not None:
             message += f" Energia usata: {energy:.2f} kWh."
+        cost = self.last_cycle_cost_eur
+        if cost is not None:
+            message += (
+                " Costo stimato: "
+                + f"{cost:.2f}".replace(".", ",")
+                + " €."
+            )
         await self._async_notify("✅", message)
 
     # -- mancanza prodotti -----------------------------------------------
@@ -628,8 +778,6 @@ class ApplianceCoordinator:
             self._persist()
             self.hass.bus.async_fire(
                 EVENT_PRODUCT_LOW,
-    EVENT_UTILITY_ALARM,
-    EVENT_UTILITY_ALARM_RECOVERED,
                 self._event_data(
                     entity_id=entity_id,
                     friendly_name=self._friendly_name(entity_id),
@@ -767,9 +915,6 @@ class ApplianceCoordinator:
                     self._cold_delay_s(
                         CONF_DOOR_ALARM_DELAY,
                         DEFAULT_DOOR_ALARM_DELAY_MINUTES,
-    DEFAULT_SALT_ALARM_PCT,
-    DEFAULT_PUMP_LONG_RUN_MINUTES,
-    DEFAULT_PUMP_MAX_STARTS_HOUR,
                     ),
                 )
                 if event:
@@ -943,3 +1088,112 @@ class ApplianceCoordinator:
                 f"({len(self.pump_starts)} nell'ultima ora)."
             )
         await self._async_notify("✅" if recovered else "⚠️", message)
+
+    # -- allarme sensore offline (v0.5.0) --------------------------------
+    def _evaluate_offline(self) -> None:
+        """Sensore offline/unavailable oltre il ritardo: allarme+rientro.
+
+        Opt-in per elettrodomestico (critico pompa risalita/
+        salvamotore, frigo, freezer). Ritardo: per-elettrodomestico,
+        altrimenti globale voce Casa, altrimenti default 15 min.
+        Allo startup il ritardo parte dalla prima valutazione:
+        niente falsi allarmi finche' le sorgenti ripopolano gli
+        stati, ma un sensore che non torna allarma dopo il ritardo.
+        Usa il servizio notify configurato (vuoto = solo eventi e
+        binary_sensor problema).
+        """
+        before = self.offline.to_dict()
+        if not self.offline_alarm_enabled:
+            self.offline.states = {}
+        else:
+            entities = self.offline_entities
+            self.offline.prune(entities)
+            delay_s = effective_offline_delay_s(
+                self.cfg.get(CONF_OFFLINE_DELAY_MINUTES),
+                self._home_cfg().get(CONF_OFFLINE_DEFAULT_DELAY_MINUTES),
+                DEFAULT_OFFLINE_DELAY_MINUTES,
+            )
+            now = dt_util.utcnow().timestamp()
+            for entity_id in entities:
+                state = self.hass.states.get(entity_id)
+                event = self.offline.update(
+                    entity_id,
+                    is_offline_state(state.state if state else None),
+                    now,
+                    delay_s,
+                )
+                if event:
+                    self._offline_event(entity_id, event)
+        if self.offline.to_dict() != before:
+            self._persist()
+            self._notify_listeners()
+
+    def _offline_event(self, entity_id: str, event: str) -> None:
+        recovered = event == OFFLINE_EVENT_RECOVERED
+        self.hass.bus.async_fire(
+            EVENT_SENSOR_RECOVERED if recovered else EVENT_SENSOR_OFFLINE,
+            self._event_data(
+                entity_id=entity_id,
+                friendly_name=self._friendly_name(entity_id),
+            ),
+        )
+        self.hass.async_create_task(
+            self._async_notify_offline(entity_id, recovered)
+        )
+
+    async def _async_notify_offline(
+        self, entity_id: str, recovered: bool
+    ) -> None:
+        friendly = self._friendly_name(entity_id)
+        if recovered:
+            message = f"{self.name}: sensore rientrato ({friendly})."
+        else:
+            message = f"{self.name}: sensore offline ({friendly})"
+            since = self.offline.since(entity_id)
+            if since is not None:
+                minutes = round(
+                    (dt_util.utcnow().timestamp() - since) / 60
+                )
+                if minutes >= 1:
+                    message += f" da {minutes} min"
+            message += "."
+        await self._async_notify("✅" if recovered else "⚠️", message)
+
+    # -- manutenzioni a intervallo (v0.5.0) ------------------------------
+    def _evaluate_maintenance_tasks(self) -> None:
+        """Scadenze manutenzione: notifica + promemoria 24h.
+
+        Indipendente dai sensori manutenzione della macchina:
+        intervallo in giorni dall'ultima esecuzione segnata col
+        pulsante dedicato (persistente). Servizio notify quello
+        configurato, vuoto di default = solo eventi/sensori.
+        """
+        tasks = self.maintenance_tasks
+        before = self.maintenance_tasks_tracker.to_dict()
+        self.maintenance_tasks_tracker.prune([task.slot for task in tasks])
+        now = dt_util.utcnow().timestamp()
+        for task in tasks:
+            if self.maintenance_tasks_tracker.evaluate(task, now):
+                self.hass.bus.async_fire(
+                    EVENT_MAINTENANCE_TASK_DUE,
+                    self._event_data(
+                        task=task.name,
+                        slot=task.slot,
+                        interval_days=task.interval_days,
+                    ),
+                )
+                if self.cfg.get(CONF_MAINTENANCE_REMINDER_NOTIFY, True):
+                    self.hass.async_create_task(
+                        self._async_notify_maintenance_task(task)
+                    )
+        if self.maintenance_tasks_tracker.to_dict() != before:
+            self._persist()
+            self._notify_listeners()
+
+    async def _async_notify_maintenance_task(self, task) -> None:
+        message = (
+            f"{self.name}: manutenzione scaduta — {task.name} "
+            f"(ogni {task.interval_days:g} giorni). "
+            "Segnala fatta dal pulsante dedicato."
+        )
+        await self._async_notify("🔧", message)

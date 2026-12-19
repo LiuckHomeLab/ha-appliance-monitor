@@ -26,6 +26,8 @@ from .const import (
     CONF_CLIMATE_ENTITY,
     CONF_ENTRY_KIND,
     CONF_HOME_POWER_ENTITY,
+    CONF_LOAD_LOG_SIZE,
+    DEFAULT_LOAD_LOG_SIZE,
     CONF_LOAD_PAUSABLE,
     CONF_LOAD_PRIORITY,
     CONF_MAX_POWER_W,
@@ -59,6 +61,17 @@ from .const import (
 from .cycle import parse_float
 from .load import (
     ACTION_PAUSE,
+    DECISION_FAILED,
+    DECISION_OVERRIDE,
+    DECISION_PAUSE,
+    DECISION_RESUME,
+    DECISION_STOP,
+    REASON_COMMAND_FAILED,
+    REASON_MANUAL_RESTART,
+    REASON_OVER_THRESHOLD,
+    REASON_STOP_LAST_RESORT,
+    REASON_UNDER_THRESHOLD,
+    DecisionLog,
     LoadCandidate,
     LoadManager,
     build_climate_load_configs,
@@ -98,6 +111,12 @@ class HomeCoordinator:
         )
         self._store: Store = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.home.{entry.entry_id}"
+        )
+        self.decision_log = DecisionLog(
+            max_size=int(
+                self.cfg.get(CONF_LOAD_LOG_SIZE, DEFAULT_LOAD_LOG_SIZE)
+                or DEFAULT_LOAD_LOG_SIZE
+            )
         )
         self._listeners: list[Callable[[], None]] = []
         self._unsub: list[Callable[[], None]] = []
@@ -314,10 +333,27 @@ class HomeCoordinator:
             )
         return result
 
+    def _persist(self) -> None:
+        self.hass.async_create_task(
+            self._store.async_save(
+                {
+                    "manager": self.manager.to_dict(),
+                    "decision_log": self.decision_log.to_dict(),
+                }
+            )
+        )
+
     async def async_start(self) -> None:
         stored = await self._store.async_load() or {}
+        # Formato v0.5.0 {"manager": ..., "decision_log": ...};
+        # il vecchio formato piatto (solo manager) resta leggibile.
+        manager_data = stored.get("manager", stored)
+        self.decision_log = DecisionLog.from_dict(
+            stored.get("decision_log"),
+            max_size=self.decision_log.max_size,
+        )
         self.manager = LoadManager.from_dict(
-            stored,
+            manager_data,
             max_power_w=self.manager.max_power_w,
             threshold_pct=self.manager.threshold_pct,
             over_minutes=self.manager.over_minutes,
@@ -352,9 +388,7 @@ class HomeCoordinator:
             ):
                 mapping[f"climate:{cfg[CONF_CLIMATE_ENTITY]}"] = entry.entry_id
         if mapping and self.manager.remap_paused(mapping):
-            self.hass.async_create_task(
-                self._store.async_save(self.manager.to_dict())
-            )
+            self._persist()
 
     async def _async_migrate_climate_slots(self) -> None:
         """Importa gli slot clima Casa come entry climatizzatore.
@@ -452,14 +486,26 @@ class HomeCoordinator:
         self.manager.forget_missing({c.entry_id for c in candidates})
         self.manager.forget_stopped(candidates)
         dropped = self.manager.forget_manual_overrides(candidates, now)
+        for entry_id in dropped:
+            candidate = next(
+                (c for c in candidates if c.entry_id == entry_id), None
+            )
+            self.decision_log.record(
+                DECISION_OVERRIDE,
+                REASON_MANUAL_RESTART,
+                now,
+                entry_id=entry_id,
+                name=candidate.name if candidate else entry_id,
+                power_w=self.power_w,
+                threshold_w=self.manager.threshold_w,
+                priority=candidate.priority if candidate else None,
+            )
         if dropped:
             _LOGGER.info(
                 "Clima riacceso a mano, fuori dalla gestione carichi: %s",
                 ", ".join(dropped),
             )
-            self.hass.async_create_task(
-                self._store.async_save(self.manager.to_dict())
-            )
+            self._persist()
         estimates_before = {
             entry_id: (info.estimated_draw_w, info.estimate_source)
             for entry_id, info in self.manager.paused_info.items()
@@ -477,10 +523,30 @@ class HomeCoordinator:
                     saved_before.get(target.entry_id),
                 )
             )
-            self.hass.async_create_task(
-                self._store.async_save(self.manager.to_dict())
-            )
+            self._persist()
         self._notify_listeners()
+
+    def _record_decision(
+        self, action: str, reason: str, target: LoadCandidate,
+        estimated_draw_w=None, estimate_source=None,
+    ) -> None:
+        self.decision_log.record(
+            action,
+            reason,
+            dt_util.utcnow().timestamp(),
+            entry_id=target.entry_id,
+            name=target.name,
+            power_w=self.power_w,
+            threshold_w=self.manager.threshold_w,
+            estimated_draw_w=(
+                estimated_draw_w
+                if estimated_draw_w is not None
+                else target.typical_power_w
+            ),
+            estimate_source=estimate_source,
+            priority=target.priority,
+        )
+        self._persist()
 
     async def _async_act(
         self, kind: str, target: LoadCandidate, estimated_before=None,
@@ -489,15 +555,24 @@ class HomeCoordinator:
         if target.kind == "climate":
             ok = await self._async_act_climate(kind, target, saved_state)
             if not ok:
+                self._record_decision(
+                    DECISION_FAILED, REASON_COMMAND_FAILED, target
+                )
                 return
         else:
             coord = self.hass.data.get(DOMAIN, {}).get(target.entry_id)
             if coord is None:
+                self._record_decision(
+                    DECISION_FAILED, REASON_COMMAND_FAILED, target
+                )
                 return
             entity_id = coord.cfg.get(
                 CONF_PAUSE_ENTITY if kind == ACTION_PAUSE else CONF_START_ENTITY
             )
             if not entity_id:
+                self._record_decision(
+                    DECISION_FAILED, REASON_COMMAND_FAILED, target
+                )
                 return
             domain = entity_id.split(".")[0]
             if domain == "button":
@@ -514,6 +589,9 @@ class HomeCoordinator:
             except Exception:  # noqa: BLE001
                 _LOGGER.exception(
                     "Comando gestione carichi fallito per %s", target.name
+                )
+                self._record_decision(
+                    DECISION_FAILED, REASON_COMMAND_FAILED, target
                 )
                 return
         power = self.power_w
@@ -553,9 +631,29 @@ class HomeCoordinator:
                 )
             )
             event = EVENT_LOAD_RESUMED
+        # Storico decisioni: pausa vs arresto ultima risorsa (nessun
+        # comando di ripresa) distinti, con motivo e numeri.
+        if kind == ACTION_PAUSE and not target.has_resume_command:
+            decision_action, decision_reason = (
+                DECISION_STOP, REASON_STOP_LAST_RESORT,
+            )
+        elif kind == ACTION_PAUSE:
+            decision_action, decision_reason = (
+                DECISION_PAUSE, REASON_OVER_THRESHOLD,
+            )
+        else:
+            decision_action, decision_reason = (
+                DECISION_RESUME, REASON_UNDER_THRESHOLD,
+            )
+        self._record_decision(
+            decision_action, decision_reason, target,
+            estimated_draw_w=estimated, estimate_source=source,
+        )
         self.hass.bus.async_fire(
             event,
             {
+                "action": decision_action,
+                "reason": decision_reason,
                 "name": target.name,
                 "entry_id": target.entry_id,
                 "kind": target.kind,
@@ -587,7 +685,7 @@ class HomeCoordinator:
                         info.saved_state = climate_saved_state(
                             state.state, state.attributes
                         )
-                        await self._store.async_save(self.manager.to_dict())
+                        self._persist()
                 await self.hass.services.async_call(
                     "climate", "set_hvac_mode",
                     {"entity_id": entity_id, "hvac_mode": "off"},

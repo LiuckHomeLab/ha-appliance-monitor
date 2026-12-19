@@ -1,7 +1,7 @@
 """Costanti per Appliance Monitor."""
 
 DOMAIN = "appliance_monitor"
-VERSION = "0.4.38"
+VERSION = "0.5.0"
 
 CONF_TYPE = "appliance_type"
 CONF_NAME = "name"
@@ -44,6 +44,23 @@ CONF_STOP_ENTITY = "stop_entity"
 CONF_CONTROL_ENTITIES = "control_entities"
 CONF_REMOTE_CONTROL_ENTITY = "remote_control_entity"
 CONF_INFO_ENTITIES = "info_entities"
+# v0.5.0: allarme sensore offline, manutenzioni a intervallo, costo ciclo.
+CONF_OFFLINE_ALARM_ENABLED = "offline_alarm_enabled"
+CONF_OFFLINE_DELAY_MINUTES = "offline_delay_minutes"
+CONF_OFFLINE_ENTITIES = "offline_entities"
+CONF_ENERGY_PRICE_EUR_KWH = "energy_price_eur_kwh"
+CONF_MAINTENANCE_REMINDER_NOTIFY = "maintenance_reminder_notify"
+MAX_MAINTENANCE_TASKS = 4
+# Default ritardo offline se ne' elettrodomestico ne' Casa lo impostano.
+DEFAULT_OFFLINE_DELAY_MINUTES = 15.0
+
+
+def maintenance_task_keys(slot: int) -> dict:
+    """Chiavi config dello slot manutenzione (1-based)."""
+    return {
+        "name": f"maintenance_task_{slot}_name",
+        "interval_days": f"maintenance_task_{slot}_interval_days",
+    }
 
 # Domini accettati nella lista libera di entita' di controllo/programmazione.
 # Domini accettati nella lista libera di entita' informative per la card:
@@ -175,6 +192,11 @@ EVENT_COLD_ALARM = "appliance_monitor_cold_alarm"
 EVENT_COLD_ALARM_RECOVERED = "appliance_monitor_cold_alarm_recovered"
 EVENT_UTILITY_ALARM = "appliance_monitor_utility_alarm"
 EVENT_UTILITY_ALARM_RECOVERED = "appliance_monitor_utility_alarm_recovered"
+# v0.5.0: sensore offline (data: entity_id, friendly_name) e rientro;
+# manutenzione a intervallo scaduta (data: task, slot, interval_days).
+EVENT_SENSOR_OFFLINE = "appliance_monitor_sensor_offline"
+EVENT_SENSOR_RECOVERED = "appliance_monitor_sensor_recovered"
+EVENT_MAINTENANCE_TASK_DUE = "appliance_monitor_maintenance_task_due"
 
 # Valori testuali "manutenzione dovuta" (parola intera, configurabili).
 DEFAULT_MAINTENANCE_ALARM_VALUES = [
@@ -194,6 +216,11 @@ CONF_LOAD_PAUSABLE = "load_pausable"
 CONF_LOAD_PRIORITY = "load_priority"
 CONF_TYPICAL_POWER_W = "typical_power_w"
 CONF_HOME_POWER_ENTITY = "home_power_entity"
+# v0.5.0 voce Casa: ritardo offline globale, tariffa globale,
+# dimensione storico decisioni gestione carichi.
+CONF_OFFLINE_DEFAULT_DELAY_MINUTES = "offline_default_delay_minutes"
+CONF_LOAD_LOG_SIZE = "load_log_size"
+DEFAULT_LOAD_LOG_SIZE = 50
 CONF_MAX_POWER_W = "max_power_w"
 CONF_THRESHOLD_PCT = "threshold_pct"
 CONF_OVER_MINUTES = "over_minutes"

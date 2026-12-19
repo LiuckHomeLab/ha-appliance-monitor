@@ -518,3 +518,96 @@ def climate_restore_calls(saved: dict | None) -> list[tuple[str, dict]]:
         calls.append(("set_swing_mode", {"swing_mode": saved["swing_mode"]}))
     return calls
 
+
+
+# -- Storico decisioni gestione carichi (v0.5.0) -----------------------
+# Ogni azione (pausa/ripresa/arresto ultima risorsa/override manuale/
+# comando fallito) viene registrata con motivo e numeri del momento,
+# persistita dalla voce Casa ed esposta negli attributi del sensore
+# gestione carichi: cosi' si capisce a posteriori perche' un carico
+# e' stato pausato o arrestato. Principio: pausa, non arresto, dove
+# possibile; l'arresto compare solo come ultima risorsa (nessun
+# comando di ripresa) ed e' marcato come tale nel motivo.
+
+DECISION_PAUSE = "pause"
+DECISION_RESUME = "resume"
+DECISION_STOP = "stop"
+DECISION_OVERRIDE = "manual_override"
+DECISION_FAILED = "command_failed"
+
+REASON_OVER_THRESHOLD = "over_threshold"
+REASON_STOP_LAST_RESORT = "over_threshold_last_resort_no_resume"
+REASON_UNDER_THRESHOLD = "under_threshold_headroom"
+REASON_MANUAL_RESTART = "manual_restart_while_paused"
+REASON_COMMAND_FAILED = "command_failed"
+
+
+@dataclass
+class DecisionLog:
+    """Ultimi N eventi di decisione, dal piu' vecchio al piu' nuovo."""
+
+    max_size: int = 50
+    entries: list = field(default_factory=list)
+
+    def record(
+        self,
+        action: str,
+        reason: str,
+        now: float,
+        entry_id: str | None = None,
+        name: str | None = None,
+        power_w: float | None = None,
+        threshold_w: float | None = None,
+        estimated_draw_w: float | None = None,
+        estimate_source: str | None = None,
+        priority: int | None = None,
+    ) -> dict:
+        entry = {
+            "ts": now,
+            "action": action,
+            "reason": reason,
+            "entry_id": entry_id,
+            "name": name,
+            "power_w": round(power_w) if power_w is not None else None,
+            "threshold_w": (
+                round(threshold_w) if threshold_w is not None else None
+            ),
+            "estimated_draw_w": (
+                round(estimated_draw_w)
+                if estimated_draw_w is not None
+                else None
+            ),
+            "estimate_source": estimate_source,
+            "priority": priority,
+        }
+        self.entries.append(entry)
+        self._trim()
+        return entry
+
+    def _trim(self) -> None:
+        size = max(int(self.max_size or 0), 0)
+        if size and len(self.entries) > size:
+            self.entries = self.entries[-size:]
+
+    @property
+    def last(self) -> dict | None:
+        return self.entries[-1] if self.entries else None
+
+    def to_list(self) -> list:
+        """Copia per attributi sensore/diagnostica (vecchio -> nuovo)."""
+        return [dict(entry) for entry in self.entries]
+
+    def to_dict(self) -> dict:
+        return {"entries": self.to_list()}
+
+    @classmethod
+    def from_dict(cls, data, max_size: int = 50) -> "DecisionLog":
+        log = cls(max_size=max_size)
+        entries = []
+        if isinstance(data, dict):
+            entries = data.get("entries") or []
+        elif isinstance(data, list):
+            entries = data
+        log.entries = [dict(e) for e in entries if isinstance(e, dict)]
+        log._trim()
+        return log

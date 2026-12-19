@@ -20,7 +20,12 @@ async def async_setup_entry(
         coordinator, "is_climate", False
     ):
         return
-    async_add_entities([ApplianceMarkEmptiedButton(coordinator)])
+    entities = [ApplianceMarkEmptiedButton(coordinator)]
+    for task in coordinator.maintenance_tasks:
+        entities.append(
+            ApplianceMarkMaintenanceDoneButton(coordinator, task)
+        )
+    async_add_entities(entities)
 
 
 class ApplianceMarkEmptiedButton(ApplianceEntity, ButtonEntity):
@@ -33,3 +38,22 @@ class ApplianceMarkEmptiedButton(ApplianceEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         self.coordinator.mark_emptied()
+
+
+class ApplianceMarkMaintenanceDoneButton(ApplianceEntity, ButtonEntity):
+    """Segna fatta una manutenzione a intervallo: riparte il conto."""
+
+    _attr_icon = "mdi:wrench-check"
+
+    def __init__(self, coordinator: ApplianceCoordinator, task) -> None:
+        self._task = task
+        super().__init__(
+            coordinator,
+            f"mark_maintenance_done_{task.slot}",
+            f"segna_manutenzione_{task.slot}",
+        )
+        self._attr_translation_key = "mark_maintenance_done"
+        self._attr_translation_placeholders = {"task": task.name}
+
+    async def async_press(self) -> None:
+        self.coordinator.mark_maintenance_done(self._task.slot)

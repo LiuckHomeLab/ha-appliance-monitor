@@ -44,6 +44,11 @@ l'energia del ciclo in corso e dell'ultimo ciclo. Il sensore porta
 | `sensor.<nome>_cicli_totali` | contatore persistente |
 | `sensor.<nome>_fine_stimata` | passthrough (se configurata) |
 | `button.<nome>_segna_svuotato` | reset `finished → off` |
+| `sensor.<nome>_costo_ultimo_ciclo` | costo stimato € ultimo ciclo (se energia configurata; ignoto senza energia/tariffa) |
+| `binary_sensor.<nome>_sensore_offline` | problema sensore offline (se allarme offline attivo) |
+| `sensor.<nome>_manutenzione_<n>` | giorni alla manutenzione n (se configurata) |
+| `button.<nome>_segna_manutenzione_<n>` | segna fatta la manutenzione n |
+| `binary_sensor.<nome>_manutenzione_scaduta` | problema manutenzione scaduta (se configurata) |
 
 Tipi supportati: lavatrice, asciugatrice, lavastoviglie, forno,
 frigorifero, congelatore, microonde, generico. Frigo/congelatore si
@@ -249,6 +254,60 @@ Esempio (Samsung SmartThings + lavastoviglie):
 > prodotti o manutenzione, **disattivale dopo l'installazione** per evitare doppioni:
 > le sostituisce l'integrazione.
 
+## Allarme offline, manutenzioni a intervallo, costo ciclo (v0.5.0)
+
+- **Allarme sensore offline** (opt-in per elettrodomestico,
+  consigliato per pompa risalita/salvamotore, frigo e freezer): se un
+  sensore sorvegliato resta `unavailable`/`unknown` o sparisce per
+  più del ritardo configurato, arriva una notifica ⚠️ e
+  `binary_sensor.<nome>_sensore_offline` va on; al rientro notifica
+  ✅. Una notifica per episodio. Allo startup il ritardo parte dalla
+  prima valutazione: niente falsi allarmi mentre le integrazioni
+  sorgente ripopolano gli stati, ma un sensore che non torna allarma
+  comunque dopo il ritardo. Ritardo: per-elettrodomestico, altrimenti
+  globale nella voce Casa, altrimenti 15 minuti. Entità sorvegliate:
+  lista libera opzionale, altrimenti le sorgenti principali
+  configurate (in esecuzione/stato/potenza/energia/temperatura/
+  porta/sale). Eventi `appliance_monitor_sensor_offline` /
+  `..._recovered`. Servizio notify quello dell'elettrodomestico,
+  vuoto = solo eventi e binary_sensor.
+- **Manutenzioni a intervallo**: fino a 4 compiti per
+  elettrodomestico (nome + intervallo in giorni: brillantante,
+  filtri, sale, pulizia lavatrice/asciugatrice...), distinti dai
+  sensori manutenzione della macchina. Ultima esecuzione persistente,
+  pulsante `button.<nome>_segna_manutenzione_<n>` per segnarla fatta
+  (anche via `button.press` da automazioni), sensore con i giorni
+  rimanenti e attributi ultima esecuzione/prossima scadenza,
+  `binary_sensor.<nome>_manutenzione_scaduta`. Alla scadenza
+  notifica 🔧 (disattivabile) con promemoria ogni 24h finché non
+  viene segnata fatta; evento
+  `appliance_monitor_maintenance_task_due`. Alla prima
+  configurazione il conto parte da quel momento: prima scadenza
+  dopo un intervallo intero. Servizio notify vuoto di default =
+  nessuna notifica, restano eventi e sensori.
+- **Costo stimato per ciclo**: tariffa €/kWh per-elettrodomestico o
+  globale nella voce Casa (la locale vince; svuotarla torna alla
+  globale). `sensor.<nome>_costo_ultimo_ciclo` e attributi
+  `last_cycle_cost_eur` / `current_cycle_cost_eur` sul sensore stato;
+  il costo compare anche nella notifica di fine ciclo e
+  nell'evento `appliance_monitor_cycle_finished` (`cost_eur`).
+  Senza energia misurata o senza tariffa il costo resta ignoto e
+  viene omesso: nessun dato inventato.
+- **Storico decisioni gestione carichi**: ogni pausa, ripresa,
+  arresto ultima risorsa (nessun comando di ripresa: principio
+  «pausa, non arresto, dove possibile»), override manuale e comando
+  fallito viene registrato con motivo, potenza, soglia, consumo
+  stimato e fonte della stima. Persistente, ultimi N eventi
+  (configurabile nella voce Casa, default 50) negli attributi
+  `decision_log` / `last_decision` di
+  `sensor.casa_gestione_carichi`; gli eventi
+  `appliance_monitor_load_paused` / `..._resumed` includono ora
+  `action` e `reason`.
+
+Svuotare un campo opzionale nelle opzioni (ritardo offline, entità
+offline, tariffa, nome/intervallo manutenzione, ritardo e tariffa
+globali Casa) lo cancella davvero: non riemerge il valore originale.
+
 ## Installazione
 
 **Marketplace/HACS**: aggiungi questo repository come repository
@@ -345,6 +404,24 @@ leave it empty to get only the `appliance_monitor_cycle_started` /
 `_finished` / `_product_low` / `_maintenance_due` events for your own automations. Disable
 any pre-existing notification automations after installing to avoid
 duplicates.
+
+v0.5.0: opt-in **sensor offline alarm** per appliance (recommended
+for sewage pump/breaker, fridge, freezer) with configurable delay
+(per-appliance, else home-global, else 15 min; no false alarms at
+startup while sources repopulate, one notification per episode plus
+recovery, `binary_sensor.<name>_sensore_offline`,
+`appliance_monitor_sensor_offline`/`..._recovered` events); up to 4
+**interval maintenance tasks** per appliance (name + days: rinse aid,
+filters, salt, cleaning...) with persistent last-done, a mark-done
+button, days-left sensor, due binary sensor, 🔧 notification with
+24h reminders (empty notify service by default = events/sensors
+only); **estimated cycle cost** from a per-appliance or home-global
+EUR/kWh price (`sensor.<name>_costo_ultimo_ciclo`, omitted when
+energy or price is unknown); persistent **load decision log** (last
+N pause/resume/last-resort-stop/manual-override/failed decisions
+with reason) in the `decision_log` attribute of
+`sensor.casa_gestione_carichi`. Clearing any of the new optional
+fields in options really deletes the stored value.
 
 Install via HACS/Marketplace custom repository, restart, then add the
 integration under Devices & services (downloading alone is not enough),

@@ -13,6 +13,16 @@ from homeassistant.helpers import selector
 from .const import (
     APPLIANCE_TYPES,
     CONF_CONTROL_ENTITIES,
+    CONF_ENERGY_PRICE_EUR_KWH,
+    CONF_LOAD_LOG_SIZE,
+    CONF_MAINTENANCE_REMINDER_NOTIFY,
+    CONF_OFFLINE_ALARM_ENABLED,
+    CONF_OFFLINE_DEFAULT_DELAY_MINUTES,
+    CONF_OFFLINE_DELAY_MINUTES,
+    CONF_OFFLINE_ENTITIES,
+    DEFAULT_LOAD_LOG_SIZE,
+    MAX_MAINTENANCE_TASKS,
+    maintenance_task_keys,
     CONF_DOOR_ENTITY,
     CONF_TEMPERATURE_ENTITY,
     CONF_TEMP_ALARM_C,
@@ -118,6 +128,16 @@ APPLIANCE_OPTIONAL_KEYS = (
     CONF_MAINTENANCE_ENTITIES,
     CONF_MAINTENANCE_ALARM_VALUES,
     CONF_TYPICAL_POWER_W,
+    # v0.5.0: svuotare ritardo/tariffa/compiti li cancella davvero
+    # (ritardo e tariffa tornano al globale Casa/default).
+    CONF_OFFLINE_DELAY_MINUTES,
+    CONF_OFFLINE_ENTITIES,
+    CONF_ENERGY_PRICE_EUR_KWH,
+    *(
+        key
+        for slot in range(1, MAX_MAINTENANCE_TASKS + 1)
+        for key in maintenance_task_keys(slot).values()
+    ),
 )
 
 CLIMATE_OPTIONAL_KEYS = (
@@ -127,6 +147,8 @@ CLIMATE_OPTIONAL_KEYS = (
 HOME_OPTIONAL_KEYS = (
     CONF_HOME_POWER_ENTITY,
     CONF_NOTIFY_SERVICE,
+    CONF_OFFLINE_DEFAULT_DELAY_MINUTES,
+    CONF_ENERGY_PRICE_EUR_KWH,
     # Slot climatizzatori: svuotare entita'/sensore li rimuove davvero.
     *(
         key
@@ -150,12 +172,14 @@ def _entity(
     return selector.EntitySelector(selector.EntitySelectorConfig(**config))
 
 
-def _number(minimo: float, massimo: float, unita: str) -> selector.NumberSelector:
+def _number(
+    minimo: float, massimo: float, unita: str, step: float = 0.5
+) -> selector.NumberSelector:
     return selector.NumberSelector(
         selector.NumberSelectorConfig(
             min=minimo,
             max=massimo,
-            step=0.5,
+            step=step,
             unit_of_measurement=unita,
             mode=selector.NumberSelectorMode.BOX,
         )
@@ -339,6 +363,53 @@ def build_schema(defaults: dict[str, Any]) -> vol.Schema:
             # e riprende solo se potenza attuale + tipica < soglia.
             # Vuota = stima dal calo di potenza casa dopo la pausa.
             _optional(CONF_TYPICAL_POWER_W, defaults): _number(0, 10000, "W"),
+            # Allarme sensore offline (v0.5.0): opt-in, critico per
+            # pompa risalita/salvamotore, frigo, freezer. Ritardo
+            # vuoto = globale voce Casa, altrimenti 15 min. Entita'
+            # vuote = sorgenti principali configurate.
+            vol.Required(
+                CONF_OFFLINE_ALARM_ENABLED,
+                default=defaults.get(CONF_OFFLINE_ALARM_ENABLED, False),
+            ): selector.BooleanSelector(),
+            _optional(CONF_OFFLINE_DELAY_MINUTES, defaults): _number(
+                0, 1440, "min"
+            ),
+            _optional(CONF_OFFLINE_ENTITIES, defaults): _entity(
+                ["sensor", "binary_sensor", "switch", "climate"],
+                multiple=True,
+            ),
+            # Costo ciclo: tariffa locale, vuota = globale Casa,
+            # vuote entrambe = costo ignoto (omesso).
+            _optional(CONF_ENERGY_PRICE_EUR_KWH, defaults): _number(
+                0, 10, "€/kWh", step=0.001
+            ),
+            # Manutenzioni a intervallo (brillantante, filtri, sale,
+            # pulizia...): nome + giorni, pulsante "segna fatta".
+            **{
+                key: field
+                for slot in range(1, MAX_MAINTENANCE_TASKS + 1)
+                for key, field in (
+                    (
+                        _optional(
+                            maintenance_task_keys(slot)["name"], defaults
+                        ),
+                        selector.TextSelector(),
+                    ),
+                    (
+                        _optional(
+                            maintenance_task_keys(slot)["interval_days"],
+                            defaults,
+                        ),
+                        _number(1, 3650, "giorni", step=1),
+                    ),
+                )
+            },
+            vol.Required(
+                CONF_MAINTENANCE_REMINDER_NOTIFY,
+                default=defaults.get(
+                    CONF_MAINTENANCE_REMINDER_NOTIFY, True
+                ),
+            ): selector.BooleanSelector(),
         }
     )
 
@@ -367,6 +438,21 @@ def build_home_schema(defaults: dict[str, Any]) -> vol.Schema:
                 default=defaults.get(CONF_UNDER_MINUTES, DEFAULT_UNDER_MINUTES),
             ): _number(0, 120, "min"),
             _optional(CONF_NOTIFY_SERVICE, defaults): selector.TextSelector(),
+            # v0.5.0: ritardo offline e tariffa globali (l'elettro-
+            # domestico puo' sovrascriverli; vuoti = default/ignoto)
+            # e dimensione storico decisioni gestione carichi.
+            _optional(
+                CONF_OFFLINE_DEFAULT_DELAY_MINUTES, defaults
+            ): _number(0, 1440, "min"),
+            _optional(CONF_ENERGY_PRICE_EUR_KWH, defaults): _number(
+                0, 10, "€/kWh", step=0.001
+            ),
+            vol.Required(
+                CONF_LOAD_LOG_SIZE,
+                default=defaults.get(
+                    CONF_LOAD_LOG_SIZE, DEFAULT_LOAD_LOG_SIZE
+                ),
+            ): _number(10, 500, "", step=10),
     }
     # Dal v0.4.23 i climatizzatori sono entry proprie, non slot Casa:
     # gli eventuali slot legacy vengono importati al setup e qui non

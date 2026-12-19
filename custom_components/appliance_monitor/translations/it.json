@@ -47,7 +47,20 @@
           "salt_alarm_pct": "Soglia allarme sale",
           "pump_long_run_minutes": "Allarme pompa marcia oltre",
           "pump_max_starts_hour": "Avviamenti pompa max/ora",
-          "notify_utility_alarm": "Notifiche allarme addolcitore/pompa"
+          "notify_utility_alarm": "Notifiche allarme addolcitore/pompa",
+          "offline_alarm_enabled": "Allarme sensore offline (consigliato per pompa risalita/salvamotore, frigo, freezer)",
+          "offline_delay_minutes": "Ritardo allarme offline (min, vuoto = globale Casa o 15)",
+          "offline_entities": "Entità sorvegliate per offline (lista libera, vuoto = sorgenti principali configurate)",
+          "energy_price_eur_kwh": "Tariffa energia €/kWh per costo ciclo (vuoto = globale Casa, vuote entrambe = costo omesso)",
+          "maintenance_task_1_name": "Manutenzione 1: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
+          "maintenance_task_1_interval_days": "Manutenzione 1: intervallo (giorni)",
+          "maintenance_task_2_name": "Manutenzione 2: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
+          "maintenance_task_2_interval_days": "Manutenzione 2: intervallo (giorni)",
+          "maintenance_task_3_name": "Manutenzione 3: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
+          "maintenance_task_3_interval_days": "Manutenzione 3: intervallo (giorni)",
+          "maintenance_task_4_name": "Manutenzione 4: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
+          "maintenance_task_4_interval_days": "Manutenzione 4: intervallo (giorni)",
+          "maintenance_reminder_notify": "Notifica scadenze manutenzione a intervallo (usa il servizio notify sopra)"
         }
       },
       "climate": {
@@ -72,7 +85,10 @@
           "threshold_pct": "Soglia intervento (% della massima)",
           "over_minutes": "Minuti sopra soglia prima della pausa",
           "under_minutes": "Minuti sotto soglia prima della ripresa",
-          "notify_service": "Servizio notify (es. notify.famiglia)"
+          "notify_service": "Servizio notify (es. notify.famiglia)",
+          "offline_default_delay_minutes": "Ritardo allarme offline globale (min, vuoto = 15; l'elettrodomestico può sovrascriverlo)",
+          "energy_price_eur_kwh": "Tariffa energia €/kWh per costo ciclo (vuoto = globale Casa, vuote entrambe = costo omesso)",
+          "load_log_size": "Storico decisioni gestione carichi (ultimi N eventi negli attributi del sensore)"
         }
       },
       "user": {
@@ -145,7 +161,22 @@
           "salt_alarm_pct": "Soglia allarme sale",
           "pump_long_run_minutes": "Allarme pompa marcia oltre",
           "pump_max_starts_hour": "Avviamenti pompa max/ora",
-          "notify_utility_alarm": "Notifiche allarme addolcitore/pompa"
+          "notify_utility_alarm": "Notifiche allarme addolcitore/pompa",
+          "offline_alarm_enabled": "Allarme sensore offline (consigliato per pompa risalita/salvamotore, frigo, freezer)",
+          "offline_delay_minutes": "Ritardo allarme offline (min, vuoto = globale Casa o 15)",
+          "offline_entities": "Entità sorvegliate per offline (lista libera, vuoto = sorgenti principali configurate)",
+          "energy_price_eur_kwh": "Tariffa energia €/kWh per costo ciclo (vuoto = globale Casa, vuote entrambe = costo omesso)",
+          "maintenance_task_1_name": "Manutenzione 1: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
+          "maintenance_task_1_interval_days": "Manutenzione 1: intervallo (giorni)",
+          "maintenance_task_2_name": "Manutenzione 2: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
+          "maintenance_task_2_interval_days": "Manutenzione 2: intervallo (giorni)",
+          "maintenance_task_3_name": "Manutenzione 3: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
+          "maintenance_task_3_interval_days": "Manutenzione 3: intervallo (giorni)",
+          "maintenance_task_4_name": "Manutenzione 4: nome (es. brillantante, filtri, sale, pulizia; vuoto = nessuna)",
+          "maintenance_task_4_interval_days": "Manutenzione 4: intervallo (giorni)",
+          "maintenance_reminder_notify": "Notifica scadenze manutenzione a intervallo (usa il servizio notify sopra)",
+          "offline_default_delay_minutes": "Ritardo allarme offline globale (min, vuoto = 15; l'elettrodomestico può sovrascriverlo)",
+          "load_log_size": "Storico decisioni gestione carichi (ultimi N eventi negli attributi del sensore)"
         }
       }
     }
@@ -206,6 +237,12 @@
       },
       "power": {
         "name": "Potenza"
+      },
+      "last_cycle_cost": {
+        "name": "Costo ultimo ciclo"
+      },
+      "maintenance_task": {
+        "name": "{task}"
       }
     },
     "binary_sensor": {
@@ -214,11 +251,20 @@
       },
       "over_threshold": {
         "name": "Sopra soglia"
+      },
+      "sensor_offline": {
+        "name": "Sensore offline"
+      },
+      "maintenance_due": {
+        "name": "Manutenzione scaduta"
       }
     },
     "button": {
       "mark_emptied": {
         "name": "Segna svuotato"
+      },
+      "mark_maintenance_done": {
+        "name": "Segna fatta: {task}"
       }
     }
   }
