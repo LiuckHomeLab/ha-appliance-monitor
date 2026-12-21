@@ -269,9 +269,10 @@ class ApplianceMonitorCard extends HTMLElement {
   getCardSize(){ return this._expanded?8:5; }
   static getConfigElement(){ return document.createElement("appliance-monitor-card-editor"); }
   static getStubConfig(hass){
-    const entity=Object.keys(hass.states).find(e=>e.startsWith("sensor.")&&
-      e.endsWith("_stato")&&hass.states[e].attributes.appliance_type);
-    return {entity:entity||""};
+    const states=hass?.states||{};
+    const entity=Object.keys(states).find(e=>e.startsWith("sensor.")&&
+      e.endsWith("_stato")&&states[e].attributes?.appliance_type);
+    return {entity:entity||"sensor.esempio_stato"};
   }
   _fmtFinish(v){
     if(!v) return null;
@@ -803,8 +804,8 @@ class ApplianceClimateCard extends HTMLElement {
   getCardSize(){ return 6; }
   static getConfigElement(){ return document.createElement("appliance-climate-card-editor"); }
   static getStubConfig(hass){
-    const entity=Object.keys(hass.states).find(e=>e.startsWith("climate."));
-    return {entity:entity||""};
+    const entity=Object.keys(hass?.states||{}).find(e=>e.startsWith("climate."));
+    return {entity:entity||"climate.esempio"};
   }
   _call(service,data){ this._hass.callService("climate",service,data); }
   _fmtTemp(v,lang){
@@ -1167,7 +1168,7 @@ class ApplianceHomeCard extends HTMLElement {
   getGridOptions(){ return {columns:"full",rows:"auto",min_columns:6}; }
   static getConfigElement(){ return document.createElement("appliance-home-card-editor"); }
   static getStubConfig(hass){
-    const entity=Object.keys(hass.states).find(
+    const entity=Object.keys(hass?.states||{}).find(
       (id)=>id.startsWith("sensor.")&&id.endsWith("_potenza_casa"))||"sensor.casa_potenza_casa";
     return {entity};
   }
@@ -1283,8 +1284,11 @@ class ApplianceCoverCard extends HTMLElement {
   setConfig(config){ if(!config.entity) throw new Error("entity required"); this._config=config; this._sig=null; this._render(); }
   set hass(hass){ this._hass=hass; this._render(); }
   getCardSize(){ return 4; }
-  static getConfigElement(){ return document.createElement("appliance-climate-card-editor"); }
-  static getStubConfig(){ return {entity:"cover.garage_door"}; }
+  static getConfigElement(){ return document.createElement("appliance-cover-card-editor"); }
+  static getStubConfig(hass){
+    const entity=Object.keys(hass?.states||{}).find(e=>e.startsWith("cover."));
+    return {entity:entity||"cover.esempio"};
+  }
   disconnectedCallback(){ if(this._raf) cancelAnimationFrame(this._raf); this._raf=null; }
   _call(service){ this._hass.callService("cover",service,{entity_id:this._config.entity}); }
   _duration(st){
@@ -1385,3 +1389,41 @@ class ApplianceCoverCard extends HTMLElement {
   }
 }
 try{ if(!customElements.get("appliance-cover-card")) customElements.define("appliance-cover-card",ApplianceCoverCard); }catch(e){}
+
+class ApplianceCoverCardEditor extends HTMLElement {
+  setConfig(config){ this._config=config; this._render(); }
+  set hass(hass){ this._hass=hass; this._render(); }
+  _render(){
+    if(!this._hass||!this._config) return;
+    this.innerHTML=`<div style="display:grid;gap:12px;padding:8px 0">
+      <ha-entity-picker label="Entity (cover)" allow-custom-entity></ha-entity-picker>
+      <ha-textfield label="Nome / Name (opzionale)"></ha-textfield>
+      <ha-textfield label="Durata movimento (s, opzionale)" type="number" min="1"></ha-textfield></div>`;
+    const picker=this.querySelector("ha-entity-picker");
+    picker.hass=this._hass; picker.includeDomains=["cover"];
+    picker.value=this._config.entity||"";
+    picker.addEventListener("value-changed",(ev)=>this._changed("entity",ev.detail.value));
+    const [nameField,durField]=this.querySelectorAll("ha-textfield");
+    nameField.value=this._config.name||"";
+    nameField.addEventListener("input",(ev)=>this._changed("name",ev.target.value));
+    durField.value=this._config.transition_duration??"";
+    durField.addEventListener("input",(ev)=>{
+      const v=Number(ev.target.value);
+      this._changed("transition_duration",ev.target.value&&v>0?v:"");
+    });
+  }
+  _changed(key,value){
+    const config={...this._config,[key]:value};
+    if(value===""||value==null) delete config[key];
+    this.dispatchEvent(new CustomEvent("config-changed",
+      {detail:{config},bubbles:true,composed:true}));
+  }
+}
+try{ if(!customElements.get("appliance-cover-card-editor")) customElements.define("appliance-cover-card-editor",ApplianceCoverCardEditor); }catch(e){}
+window.customCards = window.customCards || [];
+if(!window.customCards.some(c=>c.type==="appliance-cover-card")) window.customCards.push({
+  type:"appliance-cover-card",
+  name:"Appliance Cover Card",
+  description:"Basculante/cancello: illustrazione che si alza e abbassa, stato e pulsanti Apri/Stop/Chiudi.",
+  preview:true,
+});

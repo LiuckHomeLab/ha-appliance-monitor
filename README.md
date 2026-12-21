@@ -558,6 +558,12 @@ Card inclusa: `custom:appliance-home-card` con `entity:
 sensor.casa_potenza_casa` — potenza istantanea, barra verso il
 limite con tacca soglia, carichi in funzione/in pausa.
 
+Card inclusa: `custom:appliance-cover-card` con `entity: cover.…`
+(basculante/cancello) — illustrazione che si alza e abbassa in tempo
+reale, stato colorato, pulsanti Apri/Stop/Chiudi; `name` e
+`transition_duration` (secondi) opzionali. Tutte le card incluse
+sono nel selettore Lovelace con anteprima ed editor.
+
 ![Card Casa con gestione carichi](docs/images/card-casa.png)
 
 ### Test senza pinza reale
