@@ -1,5 +1,7 @@
 # Appliance Monitor
 
+![Appliance Monitor](custom_components/appliance_monitor/brand/logo.png)
+
 Monitoraggio elettrodomestici per Home Assistant: stato del ciclo
 (spento / programmata / in funzione / in pausa / finito da svuotare), energia per ciclo, durata,
 conteggio cicli e notifiche di avvio/fine ciclo e mancanza prodotti —
