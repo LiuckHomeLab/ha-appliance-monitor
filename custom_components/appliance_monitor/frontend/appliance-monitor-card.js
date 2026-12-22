@@ -512,16 +512,16 @@ class ApplianceMonitorCard extends HTMLElement {
     ].join("");
     this.innerHTML=`
     <ha-card class="am-card"><style>
-      .am-card{overflow:hidden;border-radius:24px;background:var(--ha-card-background,var(--card-background-color));
+      .am-card{overflow:hidden;border-radius:18px;background:var(--ha-card-background,var(--card-background-color));
         border:1px solid var(--divider-color);box-shadow:var(--ha-card-box-shadow,none);
         color:var(--primary-text-color);font-family:var(--primary-font-family,Arial,sans-serif)}
       .am-card *{box-sizing:border-box}
-      .am-hero{padding:20px;background:linear-gradient(145deg,var(--secondary-background-color),var(--ha-card-background,var(--card-background-color)))}
+      .am-hero{padding:20px;background:var(--secondary-background-color,#232527)}
       .am-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
       .am-title{font-size:19px;font-weight:750;letter-spacing:-.3px}
       .am-status{font-size:12px;color:var(--secondary-text-color);margin-top:4px}
-      .am-pill.warn{background:rgba(230,155,45,.18);color:var(--warning-color,#a66a00)}
-      .am-pill.sched{background:rgba(59,130,246,.16);color:#2563eb}
+      .am-pill.warn{background:rgba(251,191,36,.16);color:var(--warning-color,#fbbf24)}
+      .am-pill.sched{background:rgba(111,168,187,.16);color:#6fa8bb}
       .am-pill{font-size:10px;font-weight:750;letter-spacing:.3px;padding:7px 10px;border-radius:99px;
         background:var(--secondary-background-color);color:var(--secondary-text-color);white-space:nowrap}
       .am-main{display:grid;grid-template-columns:1fr 116px;align-items:center;gap:8px;margin-top:15px}
@@ -538,7 +538,7 @@ class ApplianceMonitorCard extends HTMLElement {
       .am-ring{width:110px;height:110px;position:relative;display:grid;place-items:center;justify-self:center}
       .am-ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
       .am-ring circle{fill:none;stroke:var(--divider-color);stroke-width:7}
-      .am-ring .value{stroke:${state==="finished"?"var(--success-color,#4caf50)":"var(--accent-color,var(--primary-color))"};
+      .am-ring .value{stroke:${state==="finished"?"var(--success-color,#34d399)":"#6fa8bb"};
         stroke-linecap:round;stroke-dasharray:${CIRC.toFixed(2)};stroke-dashoffset:${offset.toFixed(2)};
         transition:stroke-dashoffset .6s ease}
       .am-pct{font-size:25px;font-weight:750;font-variant-numeric:tabular-nums;text-align:center}
@@ -550,20 +550,20 @@ class ApplianceMonitorCard extends HTMLElement {
       .am-metric strong{display:block;font-size:13px;margin-top:4px;overflow-wrap:anywhere}
       .am-chips{display:flex;flex-wrap:wrap;gap:7px;padding:0 18px 15px}
       .am-chip{font-size:10px;border-radius:99px;padding:7px 10px;background:var(--secondary-background-color);color:var(--secondary-text-color)}
-      .am-chip.warn{background:rgba(230,155,45,.15);color:var(--warning-color,#a66a00)}
-      .am-chip.good{background:rgba(60,170,110,.13);color:var(--success-color,#278653)}
-      .am-chip.bad{background:rgba(219,68,55,.14);color:var(--error-color,#c62828);font-weight:700}
+      .am-chip.warn{background:rgba(251,191,36,.15);color:var(--warning-color,#fbbf24)}
+      .am-chip.good{background:rgba(52,211,153,.13);color:var(--success-color,#34d399)}
+      .am-chip.bad{background:rgba(248,113,113,.14);color:var(--error-color,#f87171);font-weight:700}
       .am-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 18px 18px}
       .am-action{border:0;border-radius:14px;padding:11px 6px;background:var(--secondary-background-color);
         color:var(--primary-text-color);font:inherit;font-size:12px;font-weight:650;cursor:pointer}
       .am-action span{display:block;font-size:19px;margin-bottom:4px}
-      .am-action.primary{background:var(--primary-color);color:var(--text-primary-color,#fff)}
+      .am-action.primary{background:linear-gradient(120deg,#1f4e5f,#2f4f74 55%,#4b3f6e);color:#fff}
       .am-action.stop{color:var(--error-color)}
       .am-action:disabled{opacity:.4;cursor:default}
       .am-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 18px 18px}
       .am-confirm button{border:0;border-radius:14px;padding:10px 14px;font:inherit;font-weight:650;cursor:pointer;
         background:var(--secondary-background-color);color:var(--primary-text-color)}
-      .am-confirm .danger{background:var(--error-color,#db4437);color:#fff}
+      .am-confirm .danger{background:rgba(248,113,113,.14);color:var(--error-color,#f87171)}
       .am-emptied{grid-column:1/-1}
       details{border-top:1px solid var(--divider-color)}
       summary{list-style:none;cursor:pointer;padding:15px 18px;font-size:13px;font-weight:700;
@@ -574,18 +574,19 @@ class ApplianceMonitorCard extends HTMLElement {
         color:var(--secondary-text-color);min-width:0}
       .am-field.wide{grid-column:1/-1}
       .am-field select,.am-field input[type=number]{width:100%;min-width:0;border:1px solid var(--divider-color);
-        border-radius:11px;padding:10px;background:var(--secondary-background-color);
+        border-radius:12px;padding:10px;background:var(--secondary-background-color,#141516);outline:none;
         color:var(--primary-text-color);font:inherit;font-size:12px}
+      .am-field select:focus,.am-field input[type=number]:focus{border-color:#4a7d8f}
       .am-toggle{display:flex;width:100%;justify-content:space-between;align-items:center;
-        border:1px solid var(--divider-color);border-radius:12px;padding:10px;
+        border:1px solid var(--divider-color);border-radius:14px;padding:10px;
         background:var(--secondary-background-color);color:var(--primary-text-color);
         font:inherit;font-size:12px;cursor:pointer}
       .am-toggle b{font-size:10px;color:var(--secondary-text-color)}
-      .am-toggle.active b{color:var(--success-color,#278653)}
+      .am-toggle.active b{color:var(--success-color,#34d399)}
       .am-num{display:flex;align-items:center;gap:8px}
-      .am-num input[type=range]{flex:1;accent-color:var(--primary-color)}
+      .am-num input[type=range]{flex:1;accent-color:#2f5f73}
       .am-num input[type=number]{width:72px}
-      .am-unavail{color:var(--disabled-text-color,#9e9e9e);font-size:11px}
+      .am-unavail{color:var(--disabled-text-color,#7d838a);font-size:11px}
       @media(min-width:500px){.am-hero{padding:22px}.am-main{grid-template-columns:1fr 130px}
         .am-ring{width:122px;height:122px}.am-details{max-width:440px}}
     </style>
@@ -710,8 +711,8 @@ const CLIMATE_TEXT = {
     swingModes:{off:"Off",on:"On",vertical:"Vertical",
       horizontal:"Horizontal",both:"Both"}},
 };
-const CLIMATE_COLORS = {off:"#94a3b8",cool:"#3896f8",auto:"#2dd4bf",
-  heat_cool:"#2dd4bf",dry:"#38bdf8",heat:"#f97316",fan_only:"#94a3b8"};
+const CLIMATE_COLORS = {off:"#a8adb3",cool:"#3896f8",auto:"#2dd4bf",
+  heat_cool:"#2dd4bf",dry:"#38bdf8",heat:"#f97316",fan_only:"#a8adb3"};
 const CLIMATE_ICONS = {
   off:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg>',
   fan_only:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 10.5c.2-3 .9-5.5 3-6.5 1.9 1.6 1.4 5-1 6.7M13.4 13c2.8 1 5.2 2.4 5.6 4.7-2.1 1.4-5.2-.1-6.2-2.9M10.6 13c-2.8 1-5.2 2.4-5.6 4.7 2.1 1.4 5.2-.1 6.2-2.9M12 10.5c-.2-3-.9-5.5-3-6.5-1.9 1.6-1.4 5 1 6.7" transform="rotate(20 12 12)"/></svg>',
@@ -738,7 +739,7 @@ const PRESET_ICONS = {
 };
 const PRESET_ICON_FALLBACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>';
 function presetLabel(t, pr){ return t.presetModes[pr] || pr.replace(/_/g," ").replace(/^\w/, c=>c.toUpperCase()); }
-const PRESET_COLORS = {auto:"#22c55e",eco:"#16a34a",holiday:"#3896f8",manual:"#f59e0b",party:"#f97316",cleaning:"#38bdf8",away:"#94a3b8",comfort:"#ec4899",sleep:"#6366f1",none:"#94a3b8",boost:"#f97316",off:"#94a3b8",forced_off:"#64748b"};
+const PRESET_COLORS = {auto:"#22c55e",eco:"#16a34a",holiday:"#3896f8",manual:"#f59e0b",party:"#f97316",cleaning:"#38bdf8",away:"#a8adb3",comfort:"#ec4899",sleep:"#6366f1",none:"#a8adb3",boost:"#f97316",off:"#a8adb3",forced_off:"#7d838a"};
 
 function climateIllustration(mode, color, display, uid){
   const active=mode!=="off";
@@ -849,7 +850,7 @@ class ApplianceClimateCard extends HTMLElement {
     const end=new Date(), start=new Date(end.getTime()-24*3600*1000);
     const overlay=document.createElement("div");
     overlay.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
-    overlay.innerHTML=`<div style="background:var(--ha-card-background,var(--card-background-color));color:var(--primary-text-color);width:min(560px,100%);max-height:82vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px;font-family:var(--primary-font-family,Arial,sans-serif)">
+    overlay.innerHTML=`<div style="background:var(--ha-card-background,var(--card-background-color));color:var(--primary-text-color);width:min(560px,100%);max-height:82vh;overflow:auto;border-radius:18px 18px 0 0;padding:20px;font-family:var(--primary-font-family,Arial,sans-serif)">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div><div style="font-size:18px;font-weight:750">${esc(title)}</div>
         <div style="font-size:12px;color:var(--secondary-text-color)">Storico accensioni · ultime 24 ore</div></div>
@@ -930,7 +931,7 @@ class ApplianceClimateCard extends HTMLElement {
     const t=CLIMATE_TEXT[lang];
     if(!st){ this.innerHTML=`<ha-card><div style="padding:16px">Entità non trovata: ${esc(this._config.entity)}</div></ha-card>`; return; }
     const attrs=st.attributes||{}, mode=st.state;
-    const color=CLIMATE_COLORS[mode]||"#94a3b8";
+    const color=CLIMATE_COLORS[mode]||"#a8adb3";
     const title=this._config.title||attrs.friendly_name||this._config.entity;
     const current=attrs.current_temperature, target=attrs.temperature;
     const min=Number(attrs.min_temp??16), max=Number(attrs.max_temp??30);
@@ -967,11 +968,11 @@ class ApplianceClimateCard extends HTMLElement {
     ].join("");
     this.innerHTML=`
     <ha-card class="ac-card"><style>
-      .ac-card{overflow:hidden;border-radius:24px;background:var(--ha-card-background,var(--card-background-color));
+      .ac-card{overflow:hidden;border-radius:18px;background:var(--ha-card-background,var(--card-background-color));
         border:1px solid var(--divider-color);box-shadow:var(--ha-card-box-shadow,none);
         color:var(--primary-text-color);font-family:var(--primary-font-family,Arial,sans-serif)}
       .ac-card *{box-sizing:border-box}
-      .ac-hero{padding:20px;background:linear-gradient(145deg,var(--secondary-background-color),var(--ha-card-background,var(--card-background-color)))}
+      .ac-hero{padding:20px;background:var(--secondary-background-color,#232527)}
       .ac-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
       .ac-title{font-size:19px;font-weight:750;letter-spacing:-.3px}
       .ac-status{font-size:12px;color:var(--secondary-text-color);margin-top:4px}
@@ -991,7 +992,7 @@ class ApplianceClimateCard extends HTMLElement {
       .ac-ring{position:relative;width:148px;height:148px}
       .ac-ring svg{transform:rotate(-90deg)}
       .ac-ring circle{fill:none;stroke:var(--divider-color);stroke-width:10}
-      .ac-ring .value{stroke:${mode==="off"?"#4b5563":color};stroke-linecap:round;
+      .ac-ring .value{stroke:${mode==="off"?"#7d838a":color};stroke-linecap:round;
         stroke-dasharray:${CIRC.toFixed(2)};stroke-dashoffset:${offset.toFixed(2)};
         transition:stroke-dashoffset .6s ease}
       .ac-ringcenter{position:absolute;inset:0;display:flex;flex-direction:column;
@@ -1016,7 +1017,7 @@ class ApplianceClimateCard extends HTMLElement {
       .ac-chips{display:flex;flex-wrap:wrap;gap:7px;padding:0 18px 15px}
       .ac-chip{font-size:10px;border-radius:99px;padding:7px 10px;
         background:var(--secondary-background-color);color:var(--secondary-text-color)}
-      .ac-chip.good{background:rgba(60,170,110,.13);color:var(--success-color,#278653)}
+      .ac-chip.good{background:rgba(52,211,153,.13);color:var(--success-color,#34d399)}
       .ac-modes{display:grid;grid-template-columns:repeat(${Math.max(1,modes.length)},1fr);
         gap:8px;padding:0 18px 14px}
       .ac-mode{border:0;border-radius:14px;background:var(--secondary-background-color);
@@ -1028,8 +1029,9 @@ class ApplianceClimateCard extends HTMLElement {
       .ac-mode.active.off{background:var(--primary-text-color);color:var(--ha-card-background,var(--card-background-color))}
       .ac-selects{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 18px 18px}
       .ac-field label{display:block;font-size:11px;color:var(--secondary-text-color);margin:0 0 6px 2px}
-      .ac-field select{width:100%;border:1px solid var(--divider-color);border-radius:14px;
-        padding:12px;background:var(--secondary-background-color);
+      .ac-field select:focus{border-color:#4a7d8f}
+      .ac-field select{width:100%;border:1px solid var(--divider-color);border-radius:12px;
+        padding:12px;background:var(--secondary-background-color,#141516);outline:none;
         color:var(--primary-text-color);font:inherit;font-size:13px}
     </style>
     <section class="ac-hero">
@@ -1192,7 +1194,7 @@ class ApplianceHomeCard extends HTMLElement {
     const pillColor=anyPaused||over?"#d97706":"#16a34a";
     const pct=power!=null?Math.min(100,Math.max(0,power/max*100)):0;
     const thrPct=Math.min(100,thr/max*100);
-    const barColor=over?"#d97706":(pct>thrPct*0.85?"#d97706":"#16a34a");
+    const barColor=over?"#fbbf24":(pct>thrPct*0.85?"#fbbf24":"#34d399");
     const fmt=(w)=>w==null?"—":(w>=1000?(w/1000).toFixed(2)+" kW":Math.round(w)+" W");
     // Ordine di sacrificio: priorita' alta (numero grande) prima.
     const ordered=[...loads].sort((x,y)=>y.priority-x.priority);
@@ -1203,7 +1205,7 @@ class ApplianceHomeCard extends HTMLElement {
     const chips=active.map((l)=>{
       const paused=l.paused_by_load_manager;
       const state=paused?t.pausedLoad:(l.scheduled?t.scheduledLoad:t.running);
-      const color=paused?"#fbbf24":(l.scheduled?"#60a5fa":"#4ade80");
+      const color=paused?"#fbbf24":(l.scheduled?"#6fa8bb":"#34d399");
       const icon=l.icon||ICONS[l.appliance_type]||(l.kind==="climate"?ICONS.climate:ICONS.generic);
       const isNext=next&&l===next&&active.length>1;
       const tag=isNext?`<span style="font-size:11px;font-weight:700;color:#fbbf24;border:1px solid #d97706;border-radius:999px;padding:1px 7px;white-space:nowrap">${next.has_resume_command?t.nextTag:t.nextStopTag}</span>`:"";
@@ -1220,7 +1222,7 @@ class ApplianceHomeCard extends HTMLElement {
     const right=active.length
       ?`<div style="display:flex;flex-wrap:wrap;gap:8px">${chips}</div>${warnings}${orderNote}`
       :`<div style="color:var(--secondary-text-color);font-size:16px">${loads.length?t.noActive:t.noLoads}</div>`;
-    this.innerHTML=`<ha-card style="border-radius:24px;overflow:hidden"><div style="padding:18px 22px;display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:20px 36px;align-items:center" class="am-home-grid">
+    this.innerHTML=`<ha-card style="border-radius:18px;overflow:hidden"><div style="padding:18px 22px;display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:20px 36px;align-items:center" class="am-home-grid">
       <style>@media(max-width:820px){.am-home-grid{grid-template-columns:1fr!important}}</style>
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
@@ -1234,7 +1236,7 @@ class ApplianceHomeCard extends HTMLElement {
         ${power==null?`<div style="color:#d97706">${t.unavailable}</div>`:""}
         <div style="position:relative;height:14px;border-radius:7px;background:var(--divider-color);margin:10px 0 5px">
           <div style="position:absolute;inset:0;width:${pct}%;border-radius:7px;background:${barColor};transition:width .4s"></div>
-          <div title="${t.threshold} ${fmt(thr)}" style="position:absolute;top:-3px;bottom:-3px;left:${thrPct}%;width:3px;background:#dc2626;border-radius:2px"></div>
+          <div title="${t.threshold} ${fmt(thr)}" style="position:absolute;top:-3px;bottom:-3px;left:${thrPct}%;width:3px;background:#f87171;border-radius:2px"></div>
         </div>
         <div style="display:flex;justify-content:space-between;color:var(--secondary-text-color);font-size:.85em">
           <span>${t.threshold} ${fmt(thr)}</span><span>${t.limit} ${fmt(max)}</span>
@@ -1314,11 +1316,11 @@ class ApplianceCoverCard extends HTMLElement {
     const canStop=!!(st&&((st.attributes.supported_features||0)&8));
     const labels={open:"Aperta",closed:"Chiusa",opening:"In apertura…",closing:"In chiusura…",
       unavailable:"Non disponibile",unknown:"Sconosciuto"};
-    const chipColor=moving?"#f59e0b":(open?"#ef4444":"#22c55e");
+    const chipColor=moving?"#fbbf24":(open?"#f87171":"#34d399");
     const btn=(svc,label,bg,fg,dis)=>`<button data-cover="${svc}" ${dis?"disabled":""} style="border:0;border-radius:14px;padding:10px 6px;cursor:${dis?"default":"pointer"};font:inherit;font-weight:700;font-size:17px;opacity:${dis?.55:1};background:${bg};color:${fg}">${label}</button>`;
     const grey="var(--secondary-background-color)", greyFg="var(--secondary-text-color)";
     const svgId=Math.random().toString(36).slice(2,8);
-    this.innerHTML=`<ha-card style="border-radius:24px;padding:18px">
+    this.innerHTML=`<ha-card style="border-radius:18px;padding:18px">
       <div style="display:flex;justify-content:space-between;align-items:flex-start">
         <div><div style="font-size:19px;font-weight:750">${esc(title)}</div>
         <div id="ac-sub" style="font-size:12px;color:var(--secondary-text-color);margin-top:3px">${labels[state]||esc(state)}</div></div>
@@ -1358,9 +1360,9 @@ class ApplianceCoverCard extends HTMLElement {
           </svg>
         </div>
         <div style="display:grid;grid-template-rows:repeat(${canStop?3:2},1fr);gap:9px">
-          ${btn("open_cover","▲ Apri",open?grey:"#ef4444",open?greyFg:"#fff",open||moving)}
+          ${btn("open_cover","▲ Apri",open?grey:"rgba(248,113,113,.16)",open?greyFg:"var(--error-color,#f87171)",open||moving)}
           ${canStop?btn("stop_cover","■ Stop",grey,"var(--primary-text-color)",!moving):""}
-          ${btn("close_cover","▼ Chiudi",open&&!moving?"#22c55e":grey,open&&!moving?"#fff":greyFg,!open||moving)}
+          ${btn("close_cover","▼ Chiudi",open&&!moving?"rgba(52,211,153,.16)":grey,open&&!moving?"var(--success-color,#34d399)":greyFg,!open||moving)}
         </div>
       </div></ha-card>`;
     this.querySelectorAll("[data-cover]").forEach(el=>el.addEventListener("click",()=>this._call(el.dataset.cover)));
