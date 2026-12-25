@@ -695,6 +695,9 @@ const CLIMATE_TEXT = {
     modeLong:{off:"Spento",fan_only:"Solo ventola",dry:"Deumidificazione",
       cool:"Raffreddamento",heat:"Riscaldamento",auto:"Automatico",
       heat_cool:"Automatico"},
+    actionLong:{off:"Spento",idle:"In attesa",heating:"Riscaldamento",
+      cooling:"Raffreddamento",drying:"Deumidificazione",fan:"Solo ventola",
+      preheating:"Preriscaldamento",defrosting:"Sbrinamento"},
     fanModes:{auto:"Auto",low:"Bassa",medium:"Media",high:"Alta",
       quiet:"Silenziosa",turbo:"Turbo",off:"Spenta",on:"Accesa"},
     swingModes:{off:"Spenta",on:"Accesa",vertical:"Verticale",
@@ -706,6 +709,9 @@ const CLIMATE_TEXT = {
     modeLong:{off:"Off",fan_only:"Fan only",dry:"Dehumidify",
       cool:"Cooling",heat:"Heating",auto:"Automatic",
       heat_cool:"Automatic"},
+    actionLong:{off:"Off",idle:"Idle",heating:"Heating",
+      cooling:"Cooling",drying:"Dehumidifying",fan:"Fan only",
+      preheating:"Preheating",defrosting:"Defrosting"},
     fanModes:{auto:"Auto",low:"Low",medium:"Medium",high:"High",
       quiet:"Quiet",turbo:"Turbo",off:"Off",on:"On"},
     swingModes:{off:"Off",on:"On",vertical:"Vertical",
@@ -931,7 +937,15 @@ class ApplianceClimateCard extends HTMLElement {
     const t=CLIMATE_TEXT[lang];
     if(!st){ this.innerHTML=`<ha-card><div style="padding:16px">Entità non trovata: ${esc(this._config.entity)}</div></ha-card>`; return; }
     const attrs=st.attributes||{}, mode=st.state;
-    const color=CLIMATE_COLORS[mode]||"#a8adb3";
+    /* hvac_action is the real activity: heat/cool mode stays selected
+     * while idle above/below target, with radiator/compressor off.
+     * Only the mode buttons keep showing the selected mode. */
+    const action=attrs.hvac_action||null;
+    const ACTIVE_ACTIONS=["heating","cooling","drying","fan","preheating","defrosting"];
+    const isActive=action?ACTIVE_ACTIONS.includes(action):mode!=="off";
+    const statusLabel=(action&&t.actionLong[action])||t.modeLong[mode]||mode;
+    const color=isActive?(CLIMATE_COLORS[mode]||"#a8adb3"):"#7d838a";
+    const illustrationMode=isActive?mode:"off";
     const title=this._config.title||attrs.friendly_name||this._config.entity;
     const current=attrs.current_temperature, target=attrs.temperature;
     const min=Number(attrs.min_temp??16), max=Number(attrs.max_temp??30);
@@ -957,7 +971,7 @@ class ApplianceClimateCard extends HTMLElement {
         .map(id=>this._infoMetric(id)),
     ].join("");
     const chips=[
-      `<span class="ac-chip" style="background:${color}26;color:${color}">${mode==="off"?"○":"●"} ${esc(t.modeLong[mode]||mode)}</span>`,
+      `<span class="ac-chip" style="background:${color}26;color:${color}">${isActive?"●":"○"} ${esc(statusLabel)}</span>`,
       ...infoIds.filter(id=>["binary_sensor","switch"].includes(id.split(".")[0]))
         .map(id=>this._infoChip(id,t)),
     ].join("");
@@ -992,7 +1006,7 @@ class ApplianceClimateCard extends HTMLElement {
       .ac-ring{position:relative;width:148px;height:148px}
       .ac-ring svg{transform:rotate(-90deg)}
       .ac-ring circle{fill:none;stroke:var(--divider-color);stroke-width:10}
-      .ac-ring .value{stroke:${mode==="off"?"#7d838a":color};stroke-linecap:round;
+      .ac-ring .value{stroke:${color};stroke-linecap:round;
         stroke-dasharray:${CIRC.toFixed(2)};stroke-dashoffset:${offset.toFixed(2)};
         transition:stroke-dashoffset .6s ease}
       .ac-ringcenter{position:absolute;inset:0;display:flex;flex-direction:column;
@@ -1036,14 +1050,14 @@ class ApplianceClimateCard extends HTMLElement {
     </style>
     <section class="ac-hero">
       <div class="ac-top"><div><div class="ac-title">${esc(title)}</div>
-        <div class="ac-status">${esc(t.modeLong[mode]||mode)}</div></div>
+        <div class="ac-status">${esc(statusLabel)}</div></div>
         <div style="display:flex;gap:8px;align-items:center">
         <button id="ac-history" title="Storico accensioni" aria-label="Storico accensioni"
           style="border:0;border-radius:99px;padding:7px 11px;cursor:pointer;font:inherit;font-size:10px;font-weight:750;letter-spacing:.3px;background:var(--secondary-background-color);color:var(--secondary-text-color);display:flex;align-items:center;gap:6px">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>STORICO</button>
-        <div class="ac-pill">${mode==="off"?"○":"●"} ${esc((t.modeLong[mode]||mode).toUpperCase())}</div></div></div>
+        <div class="ac-pill">${isActive?"●":"○"} ${esc(statusLabel.toUpperCase())}</div></div></div>
       <div class="ac-main">
-        <div class="ac-machine">${(this._config.illustration==="radiator"?radiatorIllustration:climateIllustration)(mode,color,display,this._uid)}</div>
+        <div class="ac-machine">${(this._config.illustration==="radiator"?radiatorIllustration:climateIllustration)(illustrationMode,color,display,this._uid)}</div>
         <div class="ac-ringbox">
           <div class="ac-ring">
             <svg width="148" height="148" viewBox="0 0 148 148">
@@ -1069,7 +1083,7 @@ class ApplianceClimateCard extends HTMLElement {
     </div>`:""}
     ${presets.length>1?`<div style="margin:20px 2px 8px;font-size:11px;letter-spacing:1px;color:var(--secondary-text-color)">${esc(t.preset).toUpperCase()}</div><div class="ac-modes" style="grid-template-columns:repeat(${presets.length},1fr)">${presets.map(pr=>
       `<button class="ac-mode ${attrs.preset_mode===pr?"active":""}"
-        ${attrs.preset_mode===pr?`style="background:${PRESET_COLORS[pr]||color}"`:""}
+        ${attrs.preset_mode===pr?`style="background:${PRESET_COLORS[pr]||CLIMATE_COLORS[mode]||color}"`:""}
         data-preset="${esc(pr)}">${PRESET_ICONS[pr]||PRESET_ICON_FALLBACK}<span>${esc(presetLabel(t,pr))}</span></button>`).join("")}
     </div>`:""}
     ${selects?`<div class="ac-selects">${selects}</div>`:""}

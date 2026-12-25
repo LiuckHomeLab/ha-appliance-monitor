@@ -39,6 +39,15 @@ def test_stub_never_returns_empty_or_personal_entity():
     assert "cover.garage_door" not in CARD
 
 
+def test_climate_card_uses_hvac_action_not_mode_for_activity():
+    # Regression: Caleffi zone heat/Auto, 20.2 current vs 18 target,
+    # hvac_action idle must render "In attesa", not orange heating.
+    assert 'const action=attrs.hvac_action||null;' in CARD
+    assert 'idle:"In attesa"' in CARD
+    assert 'const illustrationMode=isActive?mode:"off";' in CARD
+    assert '${isActive?"●":"○"} ${esc(statusLabel.toUpperCase())}' in CARD
+
+
 def test_versions_aligned():
     manifest = json.loads((PKG / "manifest.json").read_text())
     const = (PKG / "const.py").read_text()
