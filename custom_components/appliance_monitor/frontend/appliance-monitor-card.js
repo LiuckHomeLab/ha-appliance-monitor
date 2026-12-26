@@ -277,7 +277,13 @@ class ApplianceMonitorCard extends HTMLElement {
   _fmtFinish(v){
     if(!v) return null;
     const d=new Date(v);
-    return isNaN(d)?v:d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+    if(isNaN(d)) return v;
+    const time=d.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"});
+    const now=new Date();
+    if(d.toDateString()===now.toDateString()) return time;
+    const tomorrow=new Date(now); tomorrow.setDate(now.getDate()+1);
+    if(d.toDateString()===tomorrow.toDateString()) return `domani ${time}`;
+    return `${d.toLocaleDateString("it-IT",{day:"2-digit",month:"2-digit"})} ${time}`;
   }
   _call(d,s,data){ this._hass.callService(d,s,data); }
   _command(id,kind){

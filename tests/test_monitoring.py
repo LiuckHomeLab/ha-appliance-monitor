@@ -200,3 +200,39 @@ if __name__ == "__main__":
                 failures += 1
                 print(f"FAIL {name}: {exc}")
     sys.exit(1 if failures else 0)
+
+
+# -- fine stimata in notifica --------------------------------------------
+
+def test_estimated_finish_iso_utc_shown_as_local_time():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime(2026, 12, 26, 1, 4, tzinfo=ZoneInfo("Europe/Rome"))
+    # Regressione screenshot Luca: mai ISO/UTC in notifica.
+    assert monitoring.format_estimated_finish(
+        "2026-12-26T03:03:00+00:00", now
+    ) == "04:03"
+
+
+def test_estimated_finish_other_day_has_short_date():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime(2026, 12, 26, 23, 30, tzinfo=ZoneInfo("Europe/Rome"))
+    assert monitoring.format_estimated_finish(
+        "2026-12-27T00:15:00+01:00", now
+    ) == "domani 00:15"
+    assert monitoring.format_estimated_finish(
+        "2026-12-28T00:15:00+01:00", now
+    ) == "28/12 00:15"
+
+
+def test_estimated_finish_non_date_and_unavailable():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime(2026, 12, 26, 1, 4, tzinfo=ZoneInfo("Europe/Rome"))
+    assert monitoring.format_estimated_finish("1:23", now) == "1:23"
+    assert monitoring.format_estimated_finish("unknown", now) is None
+    assert monitoring.format_estimated_finish(None, now) is None

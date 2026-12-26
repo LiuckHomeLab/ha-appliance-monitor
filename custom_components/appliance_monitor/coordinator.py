@@ -114,6 +114,7 @@ from .monitoring import (
     cycle_cost_eur,
     effective_offline_delay_s,
     effective_price_eur_kwh,
+    format_estimated_finish,
     is_offline_state,
     parse_maintenance_tasks,
 )
@@ -965,8 +966,10 @@ class ApplianceCoordinator:
 
     async def _async_notify_started(self) -> None:
         message = f"{self.name}: ciclo avviato."
-        finish = self._state_of(CONF_FINISH_ENTITY)
-        if finish and finish not in ("unavailable", "unknown"):
+        finish = format_estimated_finish(
+            self._state_of(CONF_FINISH_ENTITY), dt_util.now()
+        )
+        if finish:
             message += f" Fine stimata: {finish}."
         await self._async_notify("▶️", message)
 

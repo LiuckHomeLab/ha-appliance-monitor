@@ -1,0 +1,6 @@
+[
+  "tests/test_cards_static.py::test_climate_card_uses_hvac_action_not_mode_for_activity",
+  "tests/test_cards_static.py::test_every_card_in_picker_with_preview_editor_and_stub",
+  "tests/test_cards_static.py::test_stub_never_returns_empty_or_personal_entity",
+  "tests/test_cards_static.py::test_versions_aligned"
+]

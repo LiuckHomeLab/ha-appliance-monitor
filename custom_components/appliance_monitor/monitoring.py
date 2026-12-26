@@ -17,6 +17,7 @@ Tre funzioni indipendenti dalla card e dal ciclo:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 OFFLINE_EVENT_ALARM = "alarm"
 OFFLINE_EVENT_RECOVERED = "recovered"
@@ -33,6 +34,36 @@ def is_offline_state(state: str | None) -> bool:
     if state is None:
         return True
     return state.strip().lower() in _UNAVAILABLE
+
+
+def format_estimated_finish(value: str | None, now: datetime) -> str | None:
+    """Formatta la fine stimata per le notifiche in ora locale.
+
+    I sensori timestamp di HA espongono ISO con offset (spesso UTC):
+    in notifica va mostrata solo l'ora locale ``HH:mm``; se la fine
+    cade in un altro giorno si aggiunge ``domani`` o la data breve.
+    Valori non-data (es. tempo rimanente) restano invariati.
+    """
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text or text.lower() in _UNAVAILABLE:
+        return None
+    try:
+        finish = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text
+    if finish.tzinfo is None:
+        finish = finish.replace(tzinfo=now.tzinfo)
+    local = finish.astimezone(now.tzinfo)
+    clock = local.strftime("%H:%M")
+    if local.date() == now.date():
+        return clock
+    if local.date() == now.date() + timedelta(days=1):
+        return f"domani {clock}"
+    if local.year == now.year:
+        return f"{local:%d/%m} {clock}"
+    return f"{local:%d/%m/%Y} {clock}"
 
 
 @dataclass
